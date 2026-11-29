@@ -8,3 +8,7 @@ target-version = "py311"
 [tool.mypy]
 python_version = "3.11"
 check_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = ["langgraph.*", "langchain_core.*", "langsmith.*"]
+follow_imports = "skip"

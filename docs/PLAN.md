@@ -7,7 +7,7 @@ The offline demo uses a bundled Cricsheet match sample, synthetic auction inputs
 | M1 | Cricsheet ingestion, SQLite phase aggregates, sample pool and franchises, hand-checked statistics tests | Complete |
 | M2 | Validated briefs, provider wrapper, stats, franchise and search tools, discovery and analysis | Complete |
 | M3 | Document generation and ingestion, hybrid retrieval, reranking, citations and labelled retrieval evaluation | Complete |
-| M4 | LangGraph supervisor, budget and bid planning, outreach, PDF and Markdown reports, durable approval gates | Pending |
+| M4 | LangGraph supervisor, budget and bid planning, outreach, PDF and Markdown reports, durable approval gates | Complete |
 | M5 | Typed FastAPI endpoints, run history, SSE and API integration tests | Pending |
 | M6 | Responsive React analyst workspace with charts, citations, approvals and event feed | Pending |
 | M7 | Live auction replay with purse and squad updates, revised targets and visible diffs | Pending |
