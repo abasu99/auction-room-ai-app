@@ -21,6 +21,7 @@ from backend.app.core.llm import LLM
 from backend.app.core.models import Player, PlayerProfile
 from backend.app.data.store import ROOT
 from backend.app.rag.index import EvidenceIndex
+from backend.app.tools.replay import diff
 from backend.app.tools.outreach import CalendarTool, MockCalendar
 from backend.app.tools.scouting import BraveSearch, MockSearch, PurseTool, SearchTool, StatsTool
 
@@ -46,6 +47,11 @@ class AuctionState(TypedDict, total=False):
     usage: Annotated[list[dict[str, Any]], add]
     step: str
     franchise: dict[str, Any]
+    limits: dict[str, int]
+    market: dict[str, Any]
+    sales: Annotated[list[dict[str, Any]], add]
+    replay_diff: list[dict[str, Any]]
+    replaying: bool
 
 
 @contextmanager
@@ -77,6 +83,7 @@ class Workflow:
             "discovery": (self.discover, "query player pool"),
             "analyst": (self.analyze, "query phase stats and evidence"),
             "approve_shortlist": (self.approve_shortlist, "approval gate"),
+            "sale": (self.sale, "apply auction sale"),
             "budget": (self.budget, "check purse and squad"),
             "bidding": (self.bid, "calculate bid ceilings"),
             "approve_bids": (self.approve_bids, "approval gate"),
@@ -96,7 +103,7 @@ class Workflow:
                                        for u in output.get("usage", [])),
                          "run_id": state["run_id"]}
                 logger.info(json.dumps(event))
-                return {**output, "events": [event]}
+                return {**output, "events": [event, *output.get("events", [])]}
             graph.add_node(name, run)
             graph.add_edge(name, "supervisor")
         graph.add_edge(START, "supervisor")
@@ -141,17 +148,28 @@ class Workflow:
         return {"shortlist": [] if decision["action"] == "reject" else shortlist,
                 "approvals": [decision], "step": "budget"}
 
+    @staticmethod
+    def sale(state: AuctionState) -> dict[str, Any]:
+        event = state["sales"][-1]
+        shortlist = [row for row in state["shortlist"] if row["player_id"] != event["player_id"]]
+        return {"shortlist": shortlist, "dossiers": {}, "step": "budget",
+                "events": [{"agent": "auction sale", "tool": event["message"], "status": "sold",
+                            "duration_ms": 0, "tokens": 0, "run_id": state["run_id"]}]}
+
     def budget(self, state: AuctionState) -> dict[str, Any]:
         franchise = state.get("franchise") or self.purse.get(state["team"]).model_dump()
-        return {"franchise": franchise, "budget_analysis": budget_agent(
+        return {"franchise": franchise, "limits": {"squad": self.purse.max_squad,
+                "overseas": self.purse.max_overseas}, "budget_analysis": budget_agent(
             franchise, state["shortlist"], self.purse.max_squad, self.purse.max_overseas,
         ), "step": "bidding"}
 
     def bid(self, state: AuctionState) -> dict[str, Any]:
-        return {"bid_plan": bidding_agent(state["shortlist"], state["budget_analysis"],
-                                           state["franchise"]["purse_cr"],
-                                           state["profile"]["budget_cap_cr"]),
-                "step": "approve_bids"}
+        plan = bidding_agent(state["shortlist"], state["budget_analysis"],
+                             state["franchise"]["purse_cr"], state["profile"]["budget_cap_cr"])
+        if state.get("replaying"):
+            return {"bid_plan": plan, "replay_diff": diff(state["bid_plan"], plan),
+                    "replaying": False, "step": "approve_bids"}
+        return {"bid_plan": plan, "step": "approve_bids"}
 
     def approve_bids(self, state: AuctionState) -> dict[str, Any]:
         decision = interrupt({"gate": "bids", "items": state["bid_plan"]})

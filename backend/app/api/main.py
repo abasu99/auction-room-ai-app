@@ -19,6 +19,7 @@ from backend.app.agents.auction import render_pdf
 from backend.app.core.models import Franchise, Player
 from backend.app.data.store import ROOT, connect, ingest
 from backend.app.graph.workflow import Workflow, checkpoints, default_evidence
+from backend.app.tools.replay import Sale, apply_sale
 from backend.app.tools.scouting import StatsTool
 
 logger = logging.getLogger("auctionforge")
@@ -36,6 +37,11 @@ class Decision(BaseModel):
     ceilings: dict[str, float | None] | None = None
     drafts: dict[str, str] | None = None
     brief: str | None = Field(default=None, max_length=3000)
+
+
+class SimulationInput(BaseModel):
+    run_id: str
+    sale: Sale
 
 
 class RunSummary(BaseModel):
@@ -214,6 +220,41 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             return Response(render_pdf(reports), media_type="application/pdf")
         return Response("\n\n---\n\n".join(reports.values()), media_type="text/markdown",
                         headers={"Content-Disposition": "attachment; filename=auction-board.md"})
+
+    @app.post("/simulate/auction", status_code=202)
+    def simulate(payload: SimulationInput, background: BackgroundTasks) -> RunView:
+        run_id, sale = payload.run_id, payload.sale
+        with lock:
+            result = view(run_id)
+            state = result.state
+            if result.status not in {"paused", "completed"} or not state.get("bid_plan"):
+                raise HTTPException(409, "Prepare an initial bid plan before replaying a sale")
+            if result.gate and result.gate["gate"] not in {"bids", "outreach"}:
+                raise HTTPException(409, "Complete shortlist approval before replaying a sale")
+            player = stats.player(sale.player_id)
+            if not player or sale.team not in workflow().purse.franchises:
+                raise HTTPException(422, "Unknown player or buyer")
+            if any(row["player_id"] == sale.player_id for row in state.get("sales", [])):
+                raise HTTPException(409, "Player was already sold in this run")
+            market = state.get("market", {}).copy()
+            buyer = (Franchise.model_validate(market[sale.team]) if sale.team in market
+                     else workflow().purse.get(sale.team))
+            try:
+                sold = apply_sale(buyer, player, sale, workflow().purse.max_squad,
+                                  workflow().purse.max_overseas)
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
+            market[sale.team] = sold.model_dump()
+            event = {**sale.model_dump(), "name": player.name, "purse_before": buyer.purse_cr,
+                     "purse_after": sold.purse_cr,
+                     "message": f"{player.name} sold to {sale.team} for Rs {sale.price_cr} Cr"}
+            values = {"step": "sale", "market": market, "sales": [event], "replaying": True,
+                      "franchise": market.get(state["team"], state["franchise"])}
+            if result.gate:
+                workflow().graph.update_state(config(run_id), values, as_node="supervisor")
+            active.add(run_id)
+        background.add_task(execute, run_id, None if result.gate else values)
+        return RunView(id=run_id, status="running")
 
     @app.get("/players/{player_id}")
     def player(player_id: str) -> PlayerView:

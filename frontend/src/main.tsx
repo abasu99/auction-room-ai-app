@@ -18,6 +18,8 @@ type Run = {
   state: {brief?: string; profile?: {role: string; phase: string; budget_cap_cr: number; bowling_style?: string};
     shortlist?: Player[]; franchise?: Team; events?: AgentEvent[]; bid_plan?: Bid[];
     drafts?: Draft[]; dossiers?: Record<string,string>; errors?: string[];
+    sales?: {message: string; purse_before: number; purse_after: number}[];
+    replay_diff?: {name: string; old_rank: number | null; new_rank: number | null; old_ceiling: number | null; new_ceiling: number | null}[];
     limits?: {squad: number; overseas: number};
   }
 }
@@ -162,6 +164,19 @@ function App() {
     finally {setBusy(false)}
   }
 
+  const replay = async () => {
+    const bid = run?.state.bid_plan?.[0]
+    if (!bid || !teamView) return
+    setBusy(true); setError('')
+    try {
+      await request('/simulate/auction', {run_id:id, sale:{
+        player_id:bid.player_id, team:teamView.id, price_cr:bid.base_price_cr,
+      }})
+      setRun(current => current && {...current, status:'running', gate:undefined})
+    } catch (e) {setError((e as Error).message)}
+    finally {setBusy(false)}
+  }
+
   const openHistory = async () => {
     setPage('history'); setError('')
     try {setHistory(await request<HistoryItem[]>('/runs'))}
@@ -207,6 +222,18 @@ function App() {
                 <PlayerCard player={player} rank={shortlist.indexOf(player) + 1} bowling={run?.state.profile?.role === 'bowler' || !!run?.state.profile?.bowling_style} source={setSource}/>
               </> : <div className="empty"><Target size={34}/><h3>{run?.status === 'running' ? 'Scouting in progress' : run ? 'No shortlisted players' : 'Your shortlist will appear here'}</h3><p>{run ? 'Candidates need to match the brief and meet the historical sample threshold.' : 'Run a scouting brief to compare phase statistics and evidence.'}</p></div>}
             </section>
+            {!!(run?.state.bid_plan?.length || run?.state.sales?.length) && <section className="panel replay">
+              <div className="section-head"><h2><Radio size={18}/> Auction replay</h2>
+                {!!run.state.bid_plan?.length && <button className="secondary" onClick={replay} disabled={busy || run.status === 'running'}>
+                  Simulate top target sale</button>}</div>
+              {run.state.bid_plan?.[0] && teamView && <p>Sell {run.state.bid_plan[0].name} to {teamView.id} at the sample base price.</p>}
+              {run.state.sales?.slice(-1).map(sale => <div className="sale" key={sale.message}>
+                <strong>{sale.message}</strong><small>Buyer purse {money(sale.purse_before)} → {money(sale.purse_after)}</small>
+              </div>)}
+              {run.state.replay_diff?.map(change => <div className="edit-row" key={change.name}>
+                <span>{change.name}</span><small>Rank {change.old_rank ?? '—'} → {change.new_rank ?? 'Sold / unavailable'} · {change.old_ceiling === null ? '—' : money(change.old_ceiling)} → {change.new_ceiling === null ? '—' : money(change.new_ceiling)}</small>
+              </div>)}
+            </section>}
             {run?.state.dossiers && <section className="panel"><h2><Download size={18}/> Board dossier</h2>
               <pre>{run.state.dossiers.board}</pre><div className="flex flex-wrap gap-2">
                 <a className="secondary" href={'/api/runs/' + id + '/report/pdf'}>Export PDF</a><a className="secondary" href={'/api/runs/' + id + '/report/md'}>Export Markdown</a>
