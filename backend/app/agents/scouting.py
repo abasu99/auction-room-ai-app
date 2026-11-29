@@ -3,6 +3,7 @@ from typing import Any
 from backend.app.core.llm import LLM
 from backend.app.core.models import Player, PlayerProfile, Usage
 from backend.app.tools.scouting import StatsTool
+from backend.app.rag.index import EvidenceIndex
 
 
 def brief_agent(brief: str, llm: LLM) -> tuple[PlayerProfile, Usage, bool]:
@@ -21,7 +22,7 @@ def discovery_agent(profile: PlayerProfile, stats: StatsTool) -> list[Player]:
 
 
 def analyst_agent(profile: PlayerProfile, players: list[Player],
-                  stats: StatsTool) -> list[dict[str, Any]]:
+                  stats: StatsTool, evidence: EvidenceIndex | None = None) -> list[dict[str, Any]]:
     ranked: list[dict[str, Any]] = []
     for player in players:
         discipline = "bowling" if profile.role == "bowler" or profile.bowling_style else "batting"
@@ -36,8 +37,13 @@ def analyst_agent(profile: PlayerProfile, players: list[Player],
         else:
             metric, unit = row["strike_rate"], "strike rate"
             score = (metric - 100) * row["confidence"]
+        supporting = evidence.retrieve(
+            f"{player.name} {profile.phase} {discipline}", player.player_id, player.role
+        ) if evidence else []
+        supporting = [chunk for chunk in supporting if chunk["source"] == row["id"]]
         ranked.append({
-            **player.model_dump(), "score": round(score, 4), "stats": rows,
+            **player.model_dump(), "score": round(score, 4), "stats": rows, "evidence": supporting,
+            "evidence_note": "" if supporting else "no supporting evidence found",
             "claims": [{"text": f"{metric} {unit} in the {profile.phase} across "
                                 f"{row['balls']} balls", "citation": row["id"]}],
         })

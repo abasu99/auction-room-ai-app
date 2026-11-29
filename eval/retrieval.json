@@ -1,0 +1,146 @@
+[
+  {
+    "query": "Historical JD Unadkat death bowling scouting performance",
+    "expected": [
+      "doc:1e66c162:bowling:death:all:0"
+    ]
+  },
+  {
+    "query": "Historical VG Arora death bowling scouting performance",
+    "expected": [
+      "doc:7c3b3b78:bowling:death:all:0"
+    ]
+  },
+  {
+    "query": "Historical Sandeep Sharma death bowling scouting performance",
+    "expected": [
+      "doc:ce820073:bowling:death:all:0"
+    ]
+  },
+  {
+    "query": "Historical Harshit Rana death bowling scouting performance",
+    "expected": [
+      "doc:77b1aa15:bowling:death:all:0"
+    ]
+  },
+  {
+    "query": "Historical RK Singh death batting scouting performance",
+    "expected": [
+      "doc:0a509d6b:batting:death:all:0"
+    ]
+  },
+  {
+    "query": "Historical R Ashwin middle batting scouting performance",
+    "expected": [
+      "doc:495d42a5:batting:middle:all:0"
+    ]
+  },
+  {
+    "query": "Historical Yash Dayal death bowling scouting performance",
+    "expected": [
+      "doc:7210d461:bowling:death:all:0"
+    ]
+  },
+  {
+    "query": "Historical T Natarajan death bowling scouting performance",
+    "expected": [
+      "doc:ce794613:bowling:death:all:0"
+    ]
+  },
+  {
+    "query": "Historical Avesh Khan death bowling scouting performance",
+    "expected": [
+      "doc:eef2536f:bowling:death:all:0"
+    ]
+  },
+  {
+    "query": "Historical TM Head middle batting scouting performance",
+    "expected": [
+      "doc:12b610c2:batting:middle:all:0"
+    ]
+  },
+  {
+    "query": "Historical H Klaasen death batting scouting performance",
+    "expected": [
+      "doc:235c2bb6:batting:death:all:0"
+    ]
+  },
+  {
+    "query": "Historical B Kumar death bowling scouting performance",
+    "expected": [
+      "doc:2e81a32d:bowling:death:all:0"
+    ]
+  },
+  {
+    "query": "Historical MA Starc death bowling scouting performance",
+    "expected": [
+      "doc:3fb19989:bowling:death:all:0"
+    ]
+  },
+  {
+    "query": "Historical YS Chahal death bowling scouting performance",
+    "expected": [
+      "doc:57ee1fde:bowling:death:all:0"
+    ]
+  },
+  {
+    "query": "Historical CV Varun death bowling scouting performance",
+    "expected": [
+      "doc:5b7ab5a9:bowling:death:all:0"
+    ]
+  },
+  {
+    "query": "Historical YBK Jaiswal middle batting scouting performance",
+    "expected": [
+      "doc:6c19c6e5:batting:middle:all:0"
+    ]
+  },
+  {
+    "query": "Historical SS Iyer death batting scouting performance",
+    "expected": [
+      "doc:85ec8e33:batting:death:all:0"
+    ]
+  },
+  {
+    "query": "Historical SP Narine middle batting scouting performance",
+    "expected": [
+      "doc:9d430b40:batting:middle:all:0"
+    ]
+  },
+  {
+    "query": "Historical SV Samson death batting scouting performance",
+    "expected": [
+      "doc:a4cc73aa:batting:death:all:0"
+    ]
+  },
+  {
+    "query": "Historical TA Boult death bowling scouting performance",
+    "expected": [
+      "doc:a818c1be:bowling:death:all:0"
+    ]
+  },
+  {
+    "query": "Historical AD Russell death batting scouting performance",
+    "expected": [
+      "doc:bbd41817:batting:death:all:0"
+    ]
+  },
+  {
+    "query": "Historical PJ Cummins death batting scouting performance",
+    "expected": [
+      "doc:ded9240e:batting:death:all:0"
+    ]
+  },
+  {
+    "query": "Historical Mohammed Siraj death bowling scouting performance",
+    "expected": [
+      "doc:2f49c897:bowling:death:all:0"
+    ]
+  },
+  {
+    "query": "Historical JJ Bumrah death bowling scouting performance",
+    "expected": [
+      "doc:462411b3:bowling:death:all:0"
+    ]
+  }
+]
