@@ -1,0 +1,44 @@
+from typing import Any
+
+from backend.app.core.llm import LLM
+from backend.app.core.models import Player, PlayerProfile, Usage
+from backend.app.tools.scouting import StatsTool
+
+
+def brief_agent(brief: str, llm: LLM) -> tuple[PlayerProfile, Usage, bool]:
+    profile, usage, fallback = llm.profile(brief)
+    missing = [label for value, label in (
+        (profile.role, "role"), (profile.phase, "phase"),
+        (profile.budget_cap_cr, "maximum bid in crore"),
+    ) if value is None]
+    if missing:
+        profile.clarification = f"Please specify the {', '.join(missing)}."
+    return profile, usage, fallback
+
+
+def discovery_agent(profile: PlayerProfile, stats: StatsTool) -> list[Player]:
+    return stats.pool(profile)
+
+
+def analyst_agent(profile: PlayerProfile, players: list[Player],
+                  stats: StatsTool) -> list[dict[str, Any]]:
+    ranked: list[dict[str, Any]] = []
+    for player in players:
+        discipline = "bowling" if profile.role == "bowler" or profile.bowling_style else "batting"
+        rows = stats.stats(player.player_id)
+        row = next((item for item in rows if item["phase"] == profile.phase
+                    and item["discipline"] == discipline and item["matchup"] == "all"), None)
+        if not row or not row["meets_minimum"]:
+            continue
+        if discipline == "bowling":
+            metric, unit = row["economy"], "runs per over"
+            score = (12 - metric) * row["confidence"]
+        else:
+            metric, unit = row["strike_rate"], "strike rate"
+            score = (metric - 100) * row["confidence"]
+        ranked.append({
+            **player.model_dump(), "score": round(score, 4), "stats": rows,
+            "claims": [{"text": f"{metric} {unit} in the {profile.phase} across "
+                                f"{row['balls']} balls", "citation": row["id"]}],
+        })
+    return sorted(ranked, key=lambda item: (-item["score"], item["player_id"]))

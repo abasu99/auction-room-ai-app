@@ -5,7 +5,7 @@ The offline demo uses a bundled Cricsheet match sample, synthetic auction inputs
 | Milestone | Deliverable | Status |
 | --- | --- | --- |
 | M1 | Cricsheet ingestion, SQLite phase aggregates, sample pool and franchises, hand-checked statistics tests | Complete |
-| M2 | Validated briefs, provider wrapper, stats, franchise and search tools, discovery and analysis | Pending |
+| M2 | Validated briefs, provider wrapper, stats, franchise and search tools, discovery and analysis | Complete |
 | M3 | Document generation and ingestion, hybrid retrieval, reranking, citations and labelled retrieval evaluation | Pending |
 | M4 | LangGraph supervisor, budget and bid planning, outreach, PDF and Markdown reports, durable approval gates | Pending |
 | M5 | Typed FastAPI endpoints, run history, SSE and API integration tests | Pending |
