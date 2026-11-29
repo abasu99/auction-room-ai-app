@@ -16,6 +16,7 @@ from langgraph.types import Command
 from pydantic import BaseModel, Field
 
 from backend.app.agents.auction import render_pdf
+from backend.app.core.observability import configure_logging
 from backend.app.core.models import Franchise, Player
 from backend.app.data.store import ROOT, connect, ingest
 from backend.app.graph.workflow import Workflow, checkpoints, default_evidence
@@ -31,11 +32,11 @@ class RunInput(BaseModel):
 
 
 class Decision(BaseModel):
-    gate: str
+    gate: str = Field(min_length=1, max_length=200)
     action: Literal["approve", "edit", "reject"]
     player_ids: list[str] | None = Field(default=None, max_length=24)
-    ceilings: dict[str, float | None] | None = None
-    drafts: dict[str, str] | None = None
+    ceilings: dict[str, float | None] | None = Field(default=None, max_length=24)
+    drafts: dict[str, str] | None = Field(default=None, max_length=24)
     brief: str | None = Field(default=None, max_length=3000)
 
 
@@ -79,13 +80,18 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        configure_logging()
         if not stats.path.exists():
             await asyncio.to_thread(ingest, stats.path, ROOT / "data/sample")
         with connect(registry) as db:
             db.execute("CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, team TEXT, "
                        "brief TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
-        with checkpoints(root / "checkpoints.sqlite", os.getenv("DATABASE_URL", "")) as saver:
-            app.state.workflow = Workflow(stats, saver, default_evidence())
+        database_url = os.getenv("DATABASE_URL", "")
+        evidence = default_evidence()
+        if database_url:
+            await asyncio.to_thread(evidence.persist_vectors, database_url)
+        with checkpoints(root / "checkpoints.sqlite", database_url) as saver:
+            app.state.workflow = Workflow(stats, saver, evidence)
             yield
 
     app = FastAPI(title="AuctionForge", version="1.0.0", lifespan=lifespan)
@@ -93,7 +99,14 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     @app.middleware("http")
     async def request_id(request: Request, call_next: Any) -> Response:
         request.state.request_id = uuid4().hex
-        response: Response = await call_next(request)
+        try:
+            response: Response = await call_next(request)
+        except Exception:
+            logger.exception("Unhandled request error", extra={
+                "request_id": request.state.request_id,
+                "run_id": request.path_params.get("run_id"),
+            })
+            response = error(request, 500, "internal", "Unexpected server error")
         response.headers["X-Request-ID"] = request.state.request_id
         return response
 
@@ -142,7 +155,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
 
     def execute(run_id: str, value: Any) -> None:
         try:
-            workflow().graph.invoke(value, config(run_id))
+            workflow().graph.invoke(value, config(run_id) | {"metadata": {"run_id": run_id}})
         except Exception:
             failures[run_id] = "Run execution failed. Check server logs for the run ID."
             logger.exception("Run execution failed", extra={"run_id": run_id})
@@ -188,6 +201,17 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             if result.gate["gate"] == "clarification" and payload.action != "reject":
                 if not payload.brief or not payload.brief.strip():
                     raise HTTPException(422, "Enter the missing brief details")
+            if payload.ceilings and result.gate["gate"] == "bids":
+                proposed = {row["player_id"]: row for row in result.state["bid_plan"]}
+                for player_id, ceiling in payload.ceilings.items():
+                    if player_id not in proposed:
+                        raise HTTPException(422, "Edit refers to a player outside the current bid plan")
+                    row = proposed[player_id]
+                    if ceiling is not None and not row["base_price_cr"] <= ceiling <= row["ceiling_cr"]:
+                        raise HTTPException(422, "Bid must be between the base price and proposed ceiling")
+            if payload.drafts and any(len(body) > 3000 or not body.strip()
+                                      for body in payload.drafts.values()):
+                raise HTTPException(422, "Draft edits must have between 1 and 3000 characters")
             active.add(run_id)
         background.add_task(execute, run_id, Command(resume=payload.model_dump(exclude_none=True)))
         return RunView(id=run_id, status="running")

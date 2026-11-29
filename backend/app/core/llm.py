@@ -8,7 +8,6 @@ from collections.abc import Callable
 from typing import TypeVar
 
 import httpx
-from pydantic import ValidationError
 
 from backend.app.core.models import PlayerProfile, Usage
 
@@ -119,5 +118,5 @@ class LLM:
                 brief,
             )
             return PlayerProfile.model_validate_json(content), usage, False
-        except (httpx.HTTPError, KeyError, ValueError, ValidationError):
+        except (httpx.HTTPError, KeyError, ValueError):
             return deterministic_profile(brief), Usage(), True

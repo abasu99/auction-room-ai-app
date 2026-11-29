@@ -3,11 +3,15 @@
 import hashlib
 import json
 import math
+import logging
 import re
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
+import psycopg
+
+from backend.app.rag.vector import PgVectorStore
 from backend.app.tools.scouting import StatsTool
 from backend.app.core.models import PlayerProfile
 
@@ -48,7 +52,8 @@ def generate(stats: StatsTool) -> list[dict[str, Any]]:
 
 class EvidenceIndex:
     def __init__(self, documents: list[dict[str, Any]], chunk_words: int = 100) -> None:
-        self.chunks = []
+        self.chunks: list[dict[str, Any]] = []
+        self.vector_store: PgVectorStore | None = None
         for doc in documents:
             words = doc["text"].split()
             for start in range(0, len(words), chunk_words):
@@ -60,6 +65,9 @@ class EvidenceIndex:
         self.vectors = [embedding(tokens(chunk["text"])) for chunk in self.chunks]
         self.frequency = Counter(word for item in self.counts for word in item)
         self.length = sum(map(lambda item: sum(item.values()), self.counts)) / max(1, len(self.chunks))
+
+    def persist_vectors(self, url: str) -> None:
+        self.vector_store = PgVectorStore(url, self.chunks, self.vectors)
 
     @classmethod
     def load(cls, path: Path) -> "EvidenceIndex":
@@ -82,6 +90,11 @@ class EvidenceIndex:
                 for word in set(words)
             )
             vector[index] = cosine(query_vector, self.vectors[index])
+        if self.vector_store:
+            try:
+                vector = self.vector_store.rank(query_vector, list(lexical))
+            except psycopg.Error:
+                logging.getLogger("auctionforge").warning("pgvector unavailable; used local vectors")
         fused: dict[int, float] = {}
         for scores in (lexical, vector):
             for rank, index in enumerate(sorted(scores, key=lambda i: -scores[i])[:30]):

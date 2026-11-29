@@ -1,4 +1,3 @@
-import json
 import logging
 import os
 import time
@@ -8,6 +7,8 @@ from pathlib import Path
 from typing import Annotated, Any, TypedDict
 from operator import add
 
+import httpx
+
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.checkpoint.sqlite import SqliteSaver
@@ -16,13 +17,15 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import interrupt
 
 from backend.app.agents.auction import bidding_agent, budget_agent, outreach_agent, report_agent
-from backend.app.agents.scouting import analyst_agent, brief_agent, discovery_agent
+from backend.app.agents.scouting import (
+    analyst_agent, brief_agent, discovery_agent, rerank_evidence,
+)
 from backend.app.core.llm import LLM
 from backend.app.core.models import Player, PlayerProfile
 from backend.app.data.store import ROOT
 from backend.app.rag.index import EvidenceIndex
 from backend.app.tools.replay import diff
-from backend.app.tools.outreach import CalendarTool, MockCalendar
+from backend.app.tools.outreach import CalendarTool, GoogleCalendar, MockCalendar
 from backend.app.tools.scouting import BraveSearch, MockSearch, PurseTool, SearchTool, StatsTool
 
 logger = logging.getLogger("auctionforge")
@@ -52,6 +55,7 @@ class AuctionState(TypedDict, total=False):
     sales: Annotated[list[dict[str, Any]], add]
     replay_diff: list[dict[str, Any]]
     replaying: bool
+    web_context: list[dict[str, str]]
 
 
 @contextmanager
@@ -73,7 +77,11 @@ class Workflow:
         self.stats, self.evidence = stats, evidence
         self.llm = LLM()
         self.purse = purse or PurseTool()
-        self.calendar = calendar or MockCalendar(stats.path.with_name("outreach.sqlite"))
+        access_token = os.getenv("GOOGLE_CALENDAR_ACCESS_TOKEN")
+        self.calendar = calendar or (
+            GoogleCalendar(os.getenv("GOOGLE_CALENDAR_ID", "primary"), access_token)
+            if access_token else MockCalendar(stats.path.with_name("outreach.sqlite"))
+        )
         self.search = search or (BraveSearch() if os.getenv("BRAVE_API_KEY") else MockSearch())
         graph = StateGraph(AuctionState)
         graph.add_node("supervisor", self.supervisor)
@@ -89,7 +97,7 @@ class Workflow:
             "approve_bids": (self.approve_bids, "approval gate"),
             "outreach": (self.draft, "draft outreach"),
             "approve_outreach": (self.approve_outreach, "approval gate"),
-            "schedule": (self.schedule, "schedule mock outreach"),
+            "schedule": (self.schedule, "schedule approved outreach"),
             "report": (self.report, "assemble dossier"),
         }
         for name, (node, tool) in nodes.items():
@@ -102,7 +110,9 @@ class Workflow:
                          "tokens": sum(u["input_tokens"] + u["output_tokens"]
                                        for u in output.get("usage", [])),
                          "run_id": state["run_id"]}
-                logger.info(json.dumps(event))
+                if output.get("errors"):
+                    event["fallbacks"] = output["errors"]
+                logger.info(event)
                 return {**output, "events": [event, *output.get("events", [])]}
             graph.add_node(name, run)
             graph.add_edge(name, "supervisor")
@@ -137,8 +147,16 @@ class Workflow:
         shortlist = analyst_agent(PlayerProfile.model_validate(state["profile"]),
                                    [Player.model_validate(p) for p in state["longlist"]],
                                    self.stats, self.evidence)[:6]
+        usage, fallback = rerank_evidence(state["brief"], shortlist, self.llm)
+        errors = ["Provider rerank unavailable; used local hybrid ranking"] if fallback else []
+        try:
+            web_context = self.search.search("IPL auction regulations official IPL website")
+        except (httpx.HTTPError, ValueError, KeyError):
+            web_context = []
+            errors.append("Web search unavailable. Historical evidence is still available.")
         return {"shortlist": shortlist, "evidence": [c for p in shortlist for c in p["evidence"]],
-                "step": "approve_shortlist"}
+                "web_context": web_context, "errors": errors, "step": "approve_shortlist",
+                "usage": [{"agent": "analyst", **usage.model_dump()}] if self.llm.provider != "fake" else []}
 
     def approve_shortlist(self, state: AuctionState) -> dict[str, Any]:
         decision = interrupt({"gate": "shortlist", "items": state["shortlist"]})

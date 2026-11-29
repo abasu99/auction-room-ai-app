@@ -1,0 +1,29 @@
+PYTHON := .venv/bin/python
+
+.PHONY: setup ingest dev test lint typecheck eval
+setup:
+	uv venv --python 3.11
+	uv pip sync requirements.txt
+	npm --prefix frontend ci
+
+ingest:
+	$(PYTHON) -m scripts.ingest_cricsheet
+	$(PYTHON) -m scripts.generate_docs
+
+dev:
+	@$(PYTHON) -m uvicorn backend.app.api.main:app --port 8000 & api=$$!; \
+	npm --prefix frontend run dev & ui=$$!; \
+	trap 'kill $$api $$ui 2>/dev/null || true' EXIT INT TERM; wait
+
+test:
+	LLM_PROVIDER=fake $(PYTHON) -m pytest -q
+
+lint:
+	.venv/bin/ruff check backend scripts eval
+
+typecheck:
+	.venv/bin/mypy backend scripts eval
+	npm --prefix frontend run typecheck
+
+eval:
+	LLM_PROVIDER=fake $(PYTHON) -m eval.run

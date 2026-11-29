@@ -234,7 +234,7 @@ function App() {
                 <span>{change.name}</span><small>Rank {change.old_rank ?? '—'} → {change.new_rank ?? 'Sold / unavailable'} · {change.old_ceiling === null ? '—' : money(change.old_ceiling)} → {change.new_ceiling === null ? '—' : money(change.new_ceiling)}</small>
               </div>)}
             </section>}
-            {run?.state.dossiers && <section className="panel"><h2><Download size={18}/> Board dossier</h2>
+            {run?.state.dossiers?.board && <section className="panel"><h2><Download size={18}/> Board dossier</h2>
               <pre>{run.state.dossiers.board}</pre><div className="flex flex-wrap gap-2">
                 <a className="secondary" href={'/api/runs/' + id + '/report/pdf'}>Export PDF</a><a className="secondary" href={'/api/runs/' + id + '/report/md'}>Export Markdown</a>
               </div></section>}

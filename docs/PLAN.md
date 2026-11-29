@@ -11,6 +11,16 @@ The offline demo uses a bundled Cricsheet match sample, synthetic auction inputs
 | M5 | Typed FastAPI endpoints, run history, SSE and API integration tests | Complete |
 | M6 | Responsive React analyst workspace with charts, citations, approvals and event feed | Complete |
 | M7 | Live auction replay with purse and squad updates, revised targets and visible diffs | Complete |
-| M8 | Observability, brief evaluation, CI, Compose, architecture, setup and demo documentation | Pending |
+| M8 | Observability, brief evaluation, CI, Compose, architecture, setup and demo documentation | Complete |
 
 Final verification includes a server restart during approval, a replay with changed rankings and purse, the build, tests and evaluation.
+
+## Acceptance verification
+
+- Compose built and started the frontend, API and Postgres with pgvector.
+- Chrome completed citation review, auction replay, an API container restart,
+  all three approvals, PDF export and run history.
+- The reusable Compose smoke test also passed against the Postgres-backed stack.
+- Six pytest tests, Ruff, mypy, TypeScript and the Vite production build passed.
+- Sixteen brief evaluations passed. The 24 labelled retrieval queries scored
+  1.000 hit@5 and 1.000 MRR@5.
