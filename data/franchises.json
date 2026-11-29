@@ -1,0 +1,1159 @@
+{
+  "synthetic": true,
+  "assumptions": {
+    "max_squad": 25,
+    "max_overseas": 8
+  },
+  "franchises": [
+    {
+      "id": "CSK",
+      "purse_cr": 5,
+      "overseas_count": 2,
+      "squad": [
+        {
+          "player_id": "csk-demo-1",
+          "name": "Demo squad member 1",
+          "role": "batter",
+          "is_overseas": true
+        },
+        {
+          "player_id": "csk-demo-2",
+          "name": "Demo squad member 2",
+          "role": "bowler",
+          "is_overseas": true
+        },
+        {
+          "player_id": "csk-demo-3",
+          "name": "Demo squad member 3",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "csk-demo-4",
+          "name": "Demo squad member 4",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "csk-demo-5",
+          "name": "Demo squad member 5",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "csk-demo-6",
+          "name": "Demo squad member 6",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "csk-demo-7",
+          "name": "Demo squad member 7",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "csk-demo-8",
+          "name": "Demo squad member 8",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "csk-demo-9",
+          "name": "Demo squad member 9",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "csk-demo-10",
+          "name": "Demo squad member 10",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "csk-demo-11",
+          "name": "Demo squad member 11",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "csk-demo-12",
+          "name": "Demo squad member 12",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "csk-demo-13",
+          "name": "Demo squad member 13",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "csk-demo-14",
+          "name": "Demo squad member 14",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "csk-demo-15",
+          "name": "Demo squad member 15",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "csk-demo-16",
+          "name": "Demo squad member 16",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "csk-demo-17",
+          "name": "Demo squad member 17",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "csk-demo-18",
+          "name": "Demo squad member 18",
+          "role": "bowler",
+          "is_overseas": false
+        }
+      ]
+    },
+    {
+      "id": "DC",
+      "purse_cr": 11,
+      "overseas_count": 2,
+      "squad": [
+        {
+          "player_id": "dc-demo-1",
+          "name": "Demo squad member 1",
+          "role": "batter",
+          "is_overseas": true
+        },
+        {
+          "player_id": "dc-demo-2",
+          "name": "Demo squad member 2",
+          "role": "bowler",
+          "is_overseas": true
+        },
+        {
+          "player_id": "dc-demo-3",
+          "name": "Demo squad member 3",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "dc-demo-4",
+          "name": "Demo squad member 4",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "dc-demo-5",
+          "name": "Demo squad member 5",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "dc-demo-6",
+          "name": "Demo squad member 6",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "dc-demo-7",
+          "name": "Demo squad member 7",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "dc-demo-8",
+          "name": "Demo squad member 8",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "dc-demo-9",
+          "name": "Demo squad member 9",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "dc-demo-10",
+          "name": "Demo squad member 10",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "dc-demo-11",
+          "name": "Demo squad member 11",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "dc-demo-12",
+          "name": "Demo squad member 12",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "dc-demo-13",
+          "name": "Demo squad member 13",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "dc-demo-14",
+          "name": "Demo squad member 14",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "dc-demo-15",
+          "name": "Demo squad member 15",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "dc-demo-16",
+          "name": "Demo squad member 16",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "dc-demo-17",
+          "name": "Demo squad member 17",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "dc-demo-18",
+          "name": "Demo squad member 18",
+          "role": "bowler",
+          "is_overseas": false
+        }
+      ]
+    },
+    {
+      "id": "GT",
+      "purse_cr": 9,
+      "overseas_count": 2,
+      "squad": [
+        {
+          "player_id": "gt-demo-1",
+          "name": "Demo squad member 1",
+          "role": "batter",
+          "is_overseas": true
+        },
+        {
+          "player_id": "gt-demo-2",
+          "name": "Demo squad member 2",
+          "role": "bowler",
+          "is_overseas": true
+        },
+        {
+          "player_id": "gt-demo-3",
+          "name": "Demo squad member 3",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "gt-demo-4",
+          "name": "Demo squad member 4",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "gt-demo-5",
+          "name": "Demo squad member 5",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "gt-demo-6",
+          "name": "Demo squad member 6",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "gt-demo-7",
+          "name": "Demo squad member 7",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "gt-demo-8",
+          "name": "Demo squad member 8",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "gt-demo-9",
+          "name": "Demo squad member 9",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "gt-demo-10",
+          "name": "Demo squad member 10",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "gt-demo-11",
+          "name": "Demo squad member 11",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "gt-demo-12",
+          "name": "Demo squad member 12",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "gt-demo-13",
+          "name": "Demo squad member 13",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "gt-demo-14",
+          "name": "Demo squad member 14",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "gt-demo-15",
+          "name": "Demo squad member 15",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "gt-demo-16",
+          "name": "Demo squad member 16",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "gt-demo-17",
+          "name": "Demo squad member 17",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "gt-demo-18",
+          "name": "Demo squad member 18",
+          "role": "bowler",
+          "is_overseas": false
+        }
+      ]
+    },
+    {
+      "id": "KKR",
+      "purse_cr": 8,
+      "overseas_count": 2,
+      "squad": [
+        {
+          "player_id": "kkr-demo-1",
+          "name": "Demo squad member 1",
+          "role": "batter",
+          "is_overseas": true
+        },
+        {
+          "player_id": "kkr-demo-2",
+          "name": "Demo squad member 2",
+          "role": "bowler",
+          "is_overseas": true
+        },
+        {
+          "player_id": "kkr-demo-3",
+          "name": "Demo squad member 3",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "kkr-demo-4",
+          "name": "Demo squad member 4",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "kkr-demo-5",
+          "name": "Demo squad member 5",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "kkr-demo-6",
+          "name": "Demo squad member 6",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "kkr-demo-7",
+          "name": "Demo squad member 7",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "kkr-demo-8",
+          "name": "Demo squad member 8",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "kkr-demo-9",
+          "name": "Demo squad member 9",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "kkr-demo-10",
+          "name": "Demo squad member 10",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "kkr-demo-11",
+          "name": "Demo squad member 11",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "kkr-demo-12",
+          "name": "Demo squad member 12",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "kkr-demo-13",
+          "name": "Demo squad member 13",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "kkr-demo-14",
+          "name": "Demo squad member 14",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "kkr-demo-15",
+          "name": "Demo squad member 15",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "kkr-demo-16",
+          "name": "Demo squad member 16",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "kkr-demo-17",
+          "name": "Demo squad member 17",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "kkr-demo-18",
+          "name": "Demo squad member 18",
+          "role": "bowler",
+          "is_overseas": false
+        }
+      ]
+    },
+    {
+      "id": "LSG",
+      "purse_cr": 12,
+      "overseas_count": 2,
+      "squad": [
+        {
+          "player_id": "lsg-demo-1",
+          "name": "Demo squad member 1",
+          "role": "batter",
+          "is_overseas": true
+        },
+        {
+          "player_id": "lsg-demo-2",
+          "name": "Demo squad member 2",
+          "role": "bowler",
+          "is_overseas": true
+        },
+        {
+          "player_id": "lsg-demo-3",
+          "name": "Demo squad member 3",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "lsg-demo-4",
+          "name": "Demo squad member 4",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "lsg-demo-5",
+          "name": "Demo squad member 5",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "lsg-demo-6",
+          "name": "Demo squad member 6",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "lsg-demo-7",
+          "name": "Demo squad member 7",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "lsg-demo-8",
+          "name": "Demo squad member 8",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "lsg-demo-9",
+          "name": "Demo squad member 9",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "lsg-demo-10",
+          "name": "Demo squad member 10",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "lsg-demo-11",
+          "name": "Demo squad member 11",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "lsg-demo-12",
+          "name": "Demo squad member 12",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "lsg-demo-13",
+          "name": "Demo squad member 13",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "lsg-demo-14",
+          "name": "Demo squad member 14",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "lsg-demo-15",
+          "name": "Demo squad member 15",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "lsg-demo-16",
+          "name": "Demo squad member 16",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "lsg-demo-17",
+          "name": "Demo squad member 17",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "lsg-demo-18",
+          "name": "Demo squad member 18",
+          "role": "bowler",
+          "is_overseas": false
+        }
+      ]
+    },
+    {
+      "id": "MI",
+      "purse_cr": 7,
+      "overseas_count": 2,
+      "squad": [
+        {
+          "player_id": "mi-demo-1",
+          "name": "Demo squad member 1",
+          "role": "batter",
+          "is_overseas": true
+        },
+        {
+          "player_id": "mi-demo-2",
+          "name": "Demo squad member 2",
+          "role": "bowler",
+          "is_overseas": true
+        },
+        {
+          "player_id": "mi-demo-3",
+          "name": "Demo squad member 3",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "mi-demo-4",
+          "name": "Demo squad member 4",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "mi-demo-5",
+          "name": "Demo squad member 5",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "mi-demo-6",
+          "name": "Demo squad member 6",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "mi-demo-7",
+          "name": "Demo squad member 7",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "mi-demo-8",
+          "name": "Demo squad member 8",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "mi-demo-9",
+          "name": "Demo squad member 9",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "mi-demo-10",
+          "name": "Demo squad member 10",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "mi-demo-11",
+          "name": "Demo squad member 11",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "mi-demo-12",
+          "name": "Demo squad member 12",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "mi-demo-13",
+          "name": "Demo squad member 13",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "mi-demo-14",
+          "name": "Demo squad member 14",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "mi-demo-15",
+          "name": "Demo squad member 15",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "mi-demo-16",
+          "name": "Demo squad member 16",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "mi-demo-17",
+          "name": "Demo squad member 17",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "mi-demo-18",
+          "name": "Demo squad member 18",
+          "role": "bowler",
+          "is_overseas": false
+        }
+      ]
+    },
+    {
+      "id": "PBKS",
+      "purse_cr": 13,
+      "overseas_count": 2,
+      "squad": [
+        {
+          "player_id": "pbks-demo-1",
+          "name": "Demo squad member 1",
+          "role": "batter",
+          "is_overseas": true
+        },
+        {
+          "player_id": "pbks-demo-2",
+          "name": "Demo squad member 2",
+          "role": "bowler",
+          "is_overseas": true
+        },
+        {
+          "player_id": "pbks-demo-3",
+          "name": "Demo squad member 3",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "pbks-demo-4",
+          "name": "Demo squad member 4",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "pbks-demo-5",
+          "name": "Demo squad member 5",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "pbks-demo-6",
+          "name": "Demo squad member 6",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "pbks-demo-7",
+          "name": "Demo squad member 7",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "pbks-demo-8",
+          "name": "Demo squad member 8",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "pbks-demo-9",
+          "name": "Demo squad member 9",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "pbks-demo-10",
+          "name": "Demo squad member 10",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "pbks-demo-11",
+          "name": "Demo squad member 11",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "pbks-demo-12",
+          "name": "Demo squad member 12",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "pbks-demo-13",
+          "name": "Demo squad member 13",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "pbks-demo-14",
+          "name": "Demo squad member 14",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "pbks-demo-15",
+          "name": "Demo squad member 15",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "pbks-demo-16",
+          "name": "Demo squad member 16",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "pbks-demo-17",
+          "name": "Demo squad member 17",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "pbks-demo-18",
+          "name": "Demo squad member 18",
+          "role": "bowler",
+          "is_overseas": false
+        }
+      ]
+    },
+    {
+      "id": "RR",
+      "purse_cr": 6,
+      "overseas_count": 2,
+      "squad": [
+        {
+          "player_id": "rr-demo-1",
+          "name": "Demo squad member 1",
+          "role": "batter",
+          "is_overseas": true
+        },
+        {
+          "player_id": "rr-demo-2",
+          "name": "Demo squad member 2",
+          "role": "bowler",
+          "is_overseas": true
+        },
+        {
+          "player_id": "rr-demo-3",
+          "name": "Demo squad member 3",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rr-demo-4",
+          "name": "Demo squad member 4",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rr-demo-5",
+          "name": "Demo squad member 5",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rr-demo-6",
+          "name": "Demo squad member 6",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rr-demo-7",
+          "name": "Demo squad member 7",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rr-demo-8",
+          "name": "Demo squad member 8",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rr-demo-9",
+          "name": "Demo squad member 9",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rr-demo-10",
+          "name": "Demo squad member 10",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rr-demo-11",
+          "name": "Demo squad member 11",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rr-demo-12",
+          "name": "Demo squad member 12",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rr-demo-13",
+          "name": "Demo squad member 13",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rr-demo-14",
+          "name": "Demo squad member 14",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rr-demo-15",
+          "name": "Demo squad member 15",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rr-demo-16",
+          "name": "Demo squad member 16",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rr-demo-17",
+          "name": "Demo squad member 17",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rr-demo-18",
+          "name": "Demo squad member 18",
+          "role": "bowler",
+          "is_overseas": false
+        }
+      ]
+    },
+    {
+      "id": "RCB",
+      "purse_cr": 10,
+      "overseas_count": 2,
+      "squad": [
+        {
+          "player_id": "rcb-demo-1",
+          "name": "Demo squad member 1",
+          "role": "batter",
+          "is_overseas": true
+        },
+        {
+          "player_id": "rcb-demo-2",
+          "name": "Demo squad member 2",
+          "role": "bowler",
+          "is_overseas": true
+        },
+        {
+          "player_id": "rcb-demo-3",
+          "name": "Demo squad member 3",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rcb-demo-4",
+          "name": "Demo squad member 4",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rcb-demo-5",
+          "name": "Demo squad member 5",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rcb-demo-6",
+          "name": "Demo squad member 6",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rcb-demo-7",
+          "name": "Demo squad member 7",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rcb-demo-8",
+          "name": "Demo squad member 8",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rcb-demo-9",
+          "name": "Demo squad member 9",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rcb-demo-10",
+          "name": "Demo squad member 10",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rcb-demo-11",
+          "name": "Demo squad member 11",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rcb-demo-12",
+          "name": "Demo squad member 12",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rcb-demo-13",
+          "name": "Demo squad member 13",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rcb-demo-14",
+          "name": "Demo squad member 14",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rcb-demo-15",
+          "name": "Demo squad member 15",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rcb-demo-16",
+          "name": "Demo squad member 16",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rcb-demo-17",
+          "name": "Demo squad member 17",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "rcb-demo-18",
+          "name": "Demo squad member 18",
+          "role": "bowler",
+          "is_overseas": false
+        }
+      ]
+    },
+    {
+      "id": "SRH",
+      "purse_cr": 8,
+      "overseas_count": 2,
+      "squad": [
+        {
+          "player_id": "srh-demo-1",
+          "name": "Demo squad member 1",
+          "role": "batter",
+          "is_overseas": true
+        },
+        {
+          "player_id": "srh-demo-2",
+          "name": "Demo squad member 2",
+          "role": "bowler",
+          "is_overseas": true
+        },
+        {
+          "player_id": "srh-demo-3",
+          "name": "Demo squad member 3",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "srh-demo-4",
+          "name": "Demo squad member 4",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "srh-demo-5",
+          "name": "Demo squad member 5",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "srh-demo-6",
+          "name": "Demo squad member 6",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "srh-demo-7",
+          "name": "Demo squad member 7",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "srh-demo-8",
+          "name": "Demo squad member 8",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "srh-demo-9",
+          "name": "Demo squad member 9",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "srh-demo-10",
+          "name": "Demo squad member 10",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "srh-demo-11",
+          "name": "Demo squad member 11",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "srh-demo-12",
+          "name": "Demo squad member 12",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "srh-demo-13",
+          "name": "Demo squad member 13",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "srh-demo-14",
+          "name": "Demo squad member 14",
+          "role": "bowler",
+          "is_overseas": false
+        },
+        {
+          "player_id": "srh-demo-15",
+          "name": "Demo squad member 15",
+          "role": "keeper",
+          "is_overseas": false
+        },
+        {
+          "player_id": "srh-demo-16",
+          "name": "Demo squad member 16",
+          "role": "all-rounder",
+          "is_overseas": false
+        },
+        {
+          "player_id": "srh-demo-17",
+          "name": "Demo squad member 17",
+          "role": "batter",
+          "is_overseas": false
+        },
+        {
+          "player_id": "srh-demo-18",
+          "name": "Demo squad member 18",
+          "role": "bowler",
+          "is_overseas": false
+        }
+      ]
+    }
+  ]
+}
