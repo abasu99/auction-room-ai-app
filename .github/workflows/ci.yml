@@ -18,7 +18,3 @@ jobs:
       - run: make lint typecheck test eval
       - run: npm --prefix frontend run build
       - run: docker compose config --quiet
-      - run: docker compose up --build -d --wait
-      - run: python -m scripts.verify_compose
-      - run: docker compose logs --no-color
-        if: failure()

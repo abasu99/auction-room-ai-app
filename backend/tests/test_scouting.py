@@ -8,7 +8,7 @@ from backend.app.tools.scouting import MockSearch, PurseTool, StatsTool
 
 def test_offline_scouting(tmp_path: Path) -> None:
     database = tmp_path / "stats.sqlite"
-    ingest(database, ROOT / "data/sample")
+    ingest(database, ROOT / "data/sample", ROOT / "data/sample/auction_pool.csv")
     brief = "We lost our specialist. Find an Indian seamer under Rs 4 Cr strong at the death."
     profile, usage, fallback = brief_agent(brief, LLM())
     assert not profile.clarification and not fallback and usage.input_tokens

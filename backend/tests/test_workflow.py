@@ -13,7 +13,7 @@ BRIEF = "Find an Indian seamer under Rs 4 Cr strong at the death."
 
 def test_restart_at_approval(tmp_path: Path) -> None:
     database = tmp_path / "stats.sqlite"
-    ingest(database, ROOT / "data/sample")
+    ingest(database, ROOT / "data/sample", ROOT / "data/sample/auction_pool.csv")
     config: RunnableConfig = {"configurable": {"thread_id": "restart"}}
     checkpoint = tmp_path / "checkpoints.sqlite"
     with checkpoints(checkpoint) as saver:
@@ -25,6 +25,6 @@ def test_restart_at_approval(tmp_path: Path) -> None:
         for expected in ("bids", "outreach"):
             run = graph.invoke(Command(resume={"action": "approve"}), config)
             assert run["__interrupt__"][0].value["gate"] == expected
-        run = graph.invoke(Command(resume={"action": "approve"}), config)
-        assert run["outreach"] and run["evidence"] and run["dossiers"]["board"]
+        run = graph.invoke(Command(resume={"action": "reject"}), config)
+        assert not run.get("outreach") and run["evidence"] and run["dossiers"]["board"]
         assert render_pdf(run["dossiers"]).startswith(b"%PDF")

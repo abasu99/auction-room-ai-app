@@ -1,5 +1,4 @@
 import logging
-import os
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -20,19 +19,21 @@ from backend.app.agents.auction import bidding_agent, budget_agent, outreach_age
 from backend.app.agents.scouting import (
     analyst_agent, brief_agent, discovery_agent, rerank_evidence,
 )
-from backend.app.core.llm import LLM
+from backend.app.core.llm import LLM, BriefProviderError
 from backend.app.core.models import Player, PlayerProfile
 from backend.app.data.store import ROOT
 from backend.app.rag.index import EvidenceIndex
-from backend.app.tools.replay import diff
-from backend.app.tools.outreach import CalendarTool, GoogleCalendar, MockCalendar
-from backend.app.tools.scouting import BraveSearch, MockSearch, PurseTool, SearchTool, StatsTool
+from backend.app.tools.outreach import EmailTool
+from backend.app.tools.scouting import PurseTool, SearchTool, StatsTool, configured_search
 
 logger = logging.getLogger("auctionforge")
 
 
 class AuctionState(TypedDict, total=False):
     run_id: str
+    live_data: bool
+    pool_season: int | None
+    failure: str
     brief: str
     team: str
     profile: dict[str, Any]
@@ -42,7 +43,7 @@ class AuctionState(TypedDict, total=False):
     budget_analysis: list[dict[str, Any]]
     bid_plan: list[dict[str, Any]]
     drafts: list[dict[str, Any]]
-    outreach: list[str]
+    outreach: list[dict[str, str]]
     approvals: Annotated[list[dict[str, Any]], add]
     dossiers: dict[str, str]
     events: Annotated[list[dict[str, Any]], add]
@@ -51,10 +52,6 @@ class AuctionState(TypedDict, total=False):
     step: str
     franchise: dict[str, Any]
     limits: dict[str, int]
-    market: dict[str, Any]
-    sales: Annotated[list[dict[str, Any]], add]
-    replay_diff: list[dict[str, Any]]
-    replaying: bool
     web_context: list[dict[str, str]]
 
 
@@ -73,16 +70,12 @@ def checkpoints(path: Path, database_url: str = "") -> Iterator[BaseCheckpointSa
 class Workflow:
     def __init__(self, stats: StatsTool, saver: BaseCheckpointSaver,
                  evidence: EvidenceIndex, purse: PurseTool | None = None,
-                 calendar: CalendarTool | None = None, search: SearchTool | None = None) -> None:
+                 email: EmailTool | None = None, search: SearchTool | None = None) -> None:
         self.stats, self.evidence = stats, evidence
         self.llm = LLM()
         self.purse = purse or PurseTool()
-        access_token = os.getenv("GOOGLE_CALENDAR_ACCESS_TOKEN")
-        self.calendar = calendar or (
-            GoogleCalendar(os.getenv("GOOGLE_CALENDAR_ID", "primary"), access_token)
-            if access_token else MockCalendar(stats.path.with_name("outreach.sqlite"))
-        )
-        self.search = search or (BraveSearch() if os.getenv("BRAVE_API_KEY") else MockSearch())
+        self.email = email
+        self.search = search if search is not None else configured_search()
         graph = StateGraph(AuctionState)
         graph.add_node("supervisor", self.supervisor)
         nodes = {
@@ -91,13 +84,12 @@ class Workflow:
             "discovery": (self.discover, "query player pool"),
             "analyst": (self.analyze, "query phase stats and evidence"),
             "approve_shortlist": (self.approve_shortlist, "approval gate"),
-            "sale": (self.sale, "apply auction sale"),
             "budget": (self.budget, "check purse and squad"),
             "bidding": (self.bid, "calculate bid ceilings"),
             "approve_bids": (self.approve_bids, "approval gate"),
             "outreach": (self.draft, "draft outreach"),
             "approve_outreach": (self.approve_outreach, "approval gate"),
-            "schedule": (self.schedule, "schedule approved outreach"),
+            "send_email": (self.send_email, "send approved email"),
             "report": (self.report, "assemble dossier"),
         }
         for name, (node, tool) in nodes.items():
@@ -111,7 +103,7 @@ class Workflow:
                                        for u in output.get("usage", [])),
                          "run_id": state["run_id"]}
                 if output.get("errors"):
-                    event["fallbacks"] = output["errors"]
+                    event["issue_count"] = len(output["errors"])
                 logger.info(event)
                 return {**output, "events": [event, *output.get("events", [])]}
             graph.add_node(name, run)
@@ -129,7 +121,12 @@ class Workflow:
         return state.get("step", "brief")
 
     def brief(self, state: AuctionState) -> dict[str, Any]:
-        profile, usage, fallback = brief_agent(state["brief"], self.llm)
+        try:
+            profile, usage, fallback = brief_agent(
+                state["brief"], self.llm, strict=state.get("live_data", False),
+            )
+        except BriefProviderError as exc:
+            return {"failure": str(exc), "step": END}
         return {"profile": profile.model_dump(), "step": "clarify" if profile.clarification
                 else "discovery", "usage": [{"agent": "brief", **usage.model_dump()}],
                 "errors": ["LLM unavailable, used offline brief parser"] if fallback else []}
@@ -150,7 +147,7 @@ class Workflow:
         usage, fallback = rerank_evidence(state["brief"], shortlist, self.llm)
         errors = ["Provider rerank unavailable; used local hybrid ranking"] if fallback else []
         try:
-            web_context = self.search.search("IPL auction regulations official IPL website")
+            web_context = self.search.search("IPL auction regulations official IPL website") if self.search else []
         except (httpx.HTTPError, ValueError, KeyError):
             web_context = []
             errors.append("Web search unavailable. Historical evidence is still available.")
@@ -166,14 +163,6 @@ class Workflow:
         return {"shortlist": [] if decision["action"] == "reject" else shortlist,
                 "approvals": [decision], "step": "budget"}
 
-    @staticmethod
-    def sale(state: AuctionState) -> dict[str, Any]:
-        event = state["sales"][-1]
-        shortlist = [row for row in state["shortlist"] if row["player_id"] != event["player_id"]]
-        return {"shortlist": shortlist, "dossiers": {}, "step": "budget",
-                "events": [{"agent": "auction sale", "tool": event["message"], "status": "sold",
-                            "duration_ms": 0, "tokens": 0, "run_id": state["run_id"]}]}
-
     def budget(self, state: AuctionState) -> dict[str, Any]:
         franchise = state.get("franchise") or self.purse.get(state["team"]).model_dump()
         return {"franchise": franchise, "limits": {"squad": self.purse.max_squad,
@@ -184,9 +173,6 @@ class Workflow:
     def bid(self, state: AuctionState) -> dict[str, Any]:
         plan = bidding_agent(state["shortlist"], state["budget_analysis"],
                              state["franchise"]["purse_cr"], state["profile"]["budget_cap_cr"])
-        if state.get("replaying"):
-            return {"bid_plan": plan, "replay_diff": diff(state["bid_plan"], plan),
-                    "replaying": False, "step": "approve_bids"}
         return {"bid_plan": plan, "step": "approve_bids"}
 
     def approve_bids(self, state: AuctionState) -> dict[str, Any]:
@@ -201,24 +187,42 @@ class Workflow:
         return {"bid_plan": plan, "approvals": [decision], "step": "outreach"}
 
     def draft(self, state: AuctionState) -> dict[str, Any]:
-        return {"drafts": outreach_agent(state["bid_plan"]), "step": "approve_outreach"}
+        drafts = outreach_agent(state["bid_plan"])
+        return {"drafts": drafts, "step": "approve_outreach" if drafts else "report"}
 
     def approve_outreach(self, state: AuctionState) -> dict[str, Any]:
         decision = interrupt({"gate": "outreach", "items": state["drafts"]})
         edits = decision.get("drafts", {})
+        recipients = decision.get("recipients", {})
         drafts = [row | {"body": edits.get(row["player_id"], row["body"])}
+                  | ({"recipient": recipients[row["player_id"]]} if row["player_id"] in recipients else {})
                   for row in state["drafts"]]
         return {"drafts": drafts, "approvals": [decision],
-                "step": "report" if decision["action"] == "reject" else "schedule"}
+                "step": "report" if decision["action"] == "reject" or not recipients else "send_email"}
 
-    def schedule(self, state: AuctionState) -> dict[str, Any]:
-        outreach = [self.calendar.schedule(f"{state['run_id']}:{draft['player_id']}", draft)
-                    for draft in state["drafts"]]
-        return {"outreach": outreach, "step": "report"}
+    def send_email(self, state: AuctionState) -> dict[str, Any]:
+        if self.email is None:
+            raise RuntimeError("Email is not configured")
+        outreach, errors = [], []
+        for draft in state["drafts"]:
+            if "recipient" not in draft:
+                continue
+            recipient = draft["recipient"]
+            try:
+                message_id = self.email.send(f"{state['run_id']}:{draft['player_id']}",
+                                             recipient, draft["subject"], draft["body"])
+                outreach.append({"recipient": recipient, "message_id": message_id,
+                                 "subject": draft["subject"]})
+            except (OSError, ValueError, RuntimeError):
+                errors.append(f"SMTP acceptance could not be confirmed for {recipient}. "
+                              "Check the provider logs before sending again.")
+        return {"outreach": outreach, "errors": errors, "step": "report"}
 
     @staticmethod
     def report(state: AuctionState) -> dict[str, Any]:
-        return {"dossiers": report_agent(state["team"], state["shortlist"], state["bid_plan"]),
+        return {"dossiers": report_agent(state["team"], state["shortlist"], state["bid_plan"],
+                                          live_data=state.get("live_data", False),
+                                          pool_season=state.get("pool_season")),
                 "step": END}
 
 

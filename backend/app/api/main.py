@@ -1,6 +1,9 @@
 import asyncio
+import csv
+import json
 import logging
 import os
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -8,9 +11,11 @@ from threading import Lock
 from typing import Any, Literal
 from uuid import uuid4
 
+import httpx
+
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from langchain_core.runnables import RunnableConfig
 from langgraph.types import Command
 from pydantic import BaseModel, Field
@@ -20,10 +25,22 @@ from backend.app.core.observability import configure_logging
 from backend.app.core.models import Franchise, Player
 from backend.app.data.store import ROOT, connect, ingest
 from backend.app.graph.workflow import Workflow, checkpoints, default_evidence
-from backend.app.tools.replay import Sale, apply_sale
-from backend.app.tools.scouting import StatsTool
+from backend.app.tools.outreach import EmailTool, SMTPEmail, email_address
+from backend.app.tools.scouting import PurseTool, StatsTool
+from backend.app.rag.index import EvidenceIndex
+from backend.app.rag.chat import HANDBOOK, Answer, ChatUnavailable, Question, answer_question, knowledge_index
+from backend.app.rag.semantic import embed
 
 logger = logging.getLogger("auctionforge")
+
+
+class IntegrationStatus(BaseModel):
+    ready: bool = True
+    pool_season: int | None = None
+    setup_issues: list[str] = Field(default_factory=list)
+    llm: str
+    search: str
+    email: str
 
 
 class RunInput(BaseModel):
@@ -37,12 +54,8 @@ class Decision(BaseModel):
     player_ids: list[str] | None = Field(default=None, max_length=24)
     ceilings: dict[str, float | None] | None = Field(default=None, max_length=24)
     drafts: dict[str, str] | None = Field(default=None, max_length=24)
+    recipients: dict[str, str] | None = Field(default=None, max_length=24)
     brief: str | None = Field(default=None, max_length=3000)
-
-
-class SimulationInput(BaseModel):
-    run_id: str
-    sale: Sale
 
 
 class RunSummary(BaseModel):
@@ -70,8 +83,13 @@ def config(run_id: str) -> RunnableConfig:
     return {"configurable": {"thread_id": run_id}}
 
 
-def create_app(data_dir: Path | None = None) -> FastAPI:
+def create_app(data_dir: Path | None = None, *, require_live: bool = True,
+               email: EmailTool | None = None) -> FastAPI:
     root = data_dir or Path(os.getenv("VAR_DIR", str(ROOT / "var")))
+    live_dir = os.getenv("AUCTION_DATA_DIR")
+    dataset = Path(live_dir) if live_dir else None
+    if dataset:
+        root = root / "live"
     registry = root / "runs.sqlite"
     stats = StatsTool(root / "stats.sqlite")
     active: set[str] = set()
@@ -81,17 +99,74 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         configure_logging()
-        if not stats.path.exists():
-            await asyncio.to_thread(ingest, stats.path, ROOT / "data/sample")
+        mail = email
+        problems = []
+        app.state.pool_season = None
+        input_names = ("auction_pool.csv", "franchises.json", "ipl_json.zip")
+        if dataset:
+            missing = [name for name in input_names if not (dataset / name).is_file()]
+            if missing:
+                problems.append(f"Missing required auction inputs: {', '.join(missing)}")
+            else:
+                with (dataset / "auction_pool.csv").open(newline="", encoding="utf-8-sig") as pool_file:
+                    first = next(csv.DictReader(pool_file), None)
+                    if first is None and require_live:
+                        problems.append("auction_pool.csv contains no player rows. Add the verified auction list.")
+                    if first and (season := first.get("auction_season", "")).isdigit():
+                        app.state.pool_season = int(season)
+        if require_live:
+            if dataset is None:
+                problems.append("Set AUCTION_DATA_DIR to your verified auction inputs")
+            provider = os.getenv("LLM_PROVIDER", "").lower()
+            if provider not in {"openai", "anthropic"} or not os.getenv(f"{provider.upper()}_API_KEY"):
+                problems.append("Configure LLM_PROVIDER and its OpenAI or Anthropic API key")
+            try:
+                mail = SMTPEmail(root / "mail.sqlite")
+            except ValueError as exc:
+                problems.append(str(exc))
+        app.state.setup_issues = problems
+        if problems:
+            logger.warning({"message": "Live setup required", "issues": problems})
+            yield
+            return
+        if dataset:
+            pool, franchises, archive = (dataset / name for name in input_names)
+            if json.loads(franchises.read_text()).get("synthetic") is not False:
+                raise ValueError("Live franchise data must be explicitly marked synthetic: false")
+            purse = PurseTool(franchises)
+            await asyncio.to_thread(ingest, stats.path, archive, pool)
+            corpus = dataset / "scouting.jsonl"
+            evidence = EvidenceIndex.load(corpus) if corpus.is_file() else EvidenceIndex([])
+            if require_live and any(chunk.get("synthetic") is not False or not chunk.get("source")
+                                    for chunk in evidence.chunks):
+                raise ValueError("Live scouting evidence requires a source and synthetic: false")
+        else:
+            purse = PurseTool()
+            if not stats.path.exists():
+                await asyncio.to_thread(ingest, stats.path, ROOT / "data/sample",
+                                        ROOT / "data/sample/auction_pool.csv")
+            evidence = default_evidence()
         with connect(registry) as db:
             db.execute("CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, team TEXT, "
                        "brief TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
         database_url = os.getenv("DATABASE_URL", "")
-        evidence = default_evidence()
+        chat_index = knowledge_index()
         if database_url:
             await asyncio.to_thread(evidence.persist_vectors, database_url)
+            await asyncio.to_thread(chat_index.persist_vectors, database_url)
+        app.state.chat_index = chat_index
+        app.state.chat_vectors = None
+        if require_live and os.getenv("OPENAI_API_KEY") and chat_index.chunks:
+            try:
+                vectors, usage = await asyncio.to_thread(
+                    embed, [f"{chunk['title']}\n{chunk['text']}" for chunk in chat_index.chunks],
+                )
+                app.state.chat_vectors = vectors
+                logger.info({"event": "ipl_corpus_embedded", "chunks": len(vectors), **usage.model_dump()})
+            except (httpx.HTTPError, KeyError, ValueError, TypeError):
+                logger.warning("IPL Q&A embeddings unavailable; using local hybrid retrieval")
         with checkpoints(root / "checkpoints.sqlite", database_url) as saver:
-            app.state.workflow = Workflow(stats, saver, evidence)
+            app.state.workflow = Workflow(stats, saver, evidence, purse=purse, email=mail)
             yield
 
     app = FastAPI(title="AuctionForge", version="1.0.0", lifespan=lifespan)
@@ -100,7 +175,11 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     async def request_id(request: Request, call_next: Any) -> Response:
         request.state.request_id = uuid4().hex
         try:
-            response: Response = await call_next(request)
+            path = request.url.path
+            if app.state.setup_issues and path.startswith(("/runs", "/players", "/franchises")):
+                response: Response = error(request, 503, "setup_required", " ".join(app.state.setup_issues))
+            else:
+                response = await call_next(request)
         except Exception:
             logger.exception("Unhandled request error", extra={
                 "request_id": request.state.request_id,
@@ -141,6 +220,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             status = "running"
         elif gate:
             status = "paused"
+        elif state.get("failure"):
+            status = "failed"
         elif state.get("dossiers") or state.get("step") == "__end__":
             status = "completed"
         else:
@@ -148,8 +229,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         usage = {field: sum(item[field] for item in state.get("usage", []))
                  for field in ("input_tokens", "output_tokens", "cost_usd")}
         return RunView(id=run_id, status=status, gate=gate, state=state,
-                       error=failures.get(run_id) or (
-                           "Execution stopped before a durable approval checkpoint."
+                       error=failures.get(run_id) or state.get("failure") or (
+                           (state.get("errors") or ["Execution stopped before a durable approval checkpoint."])[-1]
                            if status == "failed" else None
                        ), usage=usage)
 
@@ -163,9 +244,45 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             with lock:
                 active.discard(run_id)
 
+    @app.get("/config")
+    def integrations() -> IntegrationStatus:
+        if app.state.setup_issues:
+            return IntegrationStatus(ready=False, setup_issues=app.state.setup_issues,
+                                     llm="pending setup", search="pending setup", email="pending setup")
+        current = workflow()
+        return IntegrationStatus(
+            pool_season=app.state.pool_season,
+            llm=current.llm.provider,
+            search=current.search.label if current.search else "disabled",
+            email="SMTP" if current.email else "disabled",
+        )
+
     @app.get("/health")
     def health() -> dict[str, str]:
-        return {"status": "ok"}
+        return {"status": "setup_required" if app.state.setup_issues else "ok"}
+
+    @app.get("/knowledge/ipl-handbook.pdf", response_class=FileResponse)
+    def ipl_handbook() -> FileResponse:
+        return FileResponse(HANDBOOK, media_type="application/pdf", filename=HANDBOOK.name,
+                            content_disposition_type="inline")
+
+    @app.post("/chat", response_model=Answer)
+    def ask_ipl(turn: Question, request: Request) -> Answer:
+        if app.state.setup_issues:
+            raise HTTPException(503, "Complete live setup before using IPL Q&A.")
+        started = time.monotonic()
+        try:
+            answer = answer_question(turn.question, app.state.chat_index, workflow().llm,
+                                     app.state.chat_vectors)
+        except ChatUnavailable as exc:
+            logger.warning({"event": "ipl_chat_failed", "request_id": request.state.request_id})
+            raise HTTPException(502, str(exc)) from None
+        logger.info({"event": "ipl_chat_answer", "request_id": request.state.request_id,
+                     "supported": answer.supported, "sources": len(answer.sources),
+                     "retrieval": answer.retrieval,
+                     "duration_ms": round((time.monotonic() - started) * 1000, 1),
+                     **answer.usage.model_dump()})
+        return answer
 
     @app.get("/runs")
     def history() -> list[RunSummary]:
@@ -185,7 +302,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                        (run_id, payload.team, payload.brief))
         with lock:
             active.add(run_id)
-        background.add_task(execute, run_id, {"run_id": run_id, **payload.model_dump()})
+        background.add_task(execute, run_id, {"run_id": run_id, "live_data": bool(dataset),
+                                             "pool_season": app.state.pool_season, **payload.model_dump()})
         return RunView(id=run_id, status="running")
 
     @app.get("/runs/{run_id}")
@@ -212,6 +330,17 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             if payload.drafts and any(len(body) > 3000 or not body.strip()
                                       for body in payload.drafts.values()):
                 raise HTTPException(422, "Draft edits must have between 1 and 3000 characters")
+            if result.gate["gate"] == "outreach" and payload.action != "reject":
+                if not payload.recipients:
+                    raise HTTPException(422, "Enter an email recipient or choose Skip email")
+                drafts = {row["player_id"] for row in result.state["drafts"]}
+                if set(payload.recipients) - drafts or set(payload.drafts or {}) - drafts:
+                    raise HTTPException(422, "Unknown outreach draft")
+                try:
+                    payload.recipients = {key: email_address(value)
+                                          for key, value in payload.recipients.items()}
+                except ValueError as exc:
+                    raise HTTPException(422, "Enter one valid email address per selected draft") from exc
             active.add(run_id)
         background.add_task(execute, run_id, Command(resume=payload.model_dump(exclude_none=True)))
         return RunView(id=run_id, status="running")
@@ -244,41 +373,6 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             return Response(render_pdf(reports), media_type="application/pdf")
         return Response("\n\n---\n\n".join(reports.values()), media_type="text/markdown",
                         headers={"Content-Disposition": "attachment; filename=auction-board.md"})
-
-    @app.post("/simulate/auction", status_code=202)
-    def simulate(payload: SimulationInput, background: BackgroundTasks) -> RunView:
-        run_id, sale = payload.run_id, payload.sale
-        with lock:
-            result = view(run_id)
-            state = result.state
-            if result.status not in {"paused", "completed"} or not state.get("bid_plan"):
-                raise HTTPException(409, "Prepare an initial bid plan before replaying a sale")
-            if result.gate and result.gate["gate"] not in {"bids", "outreach"}:
-                raise HTTPException(409, "Complete shortlist approval before replaying a sale")
-            player = stats.player(sale.player_id)
-            if not player or sale.team not in workflow().purse.franchises:
-                raise HTTPException(422, "Unknown player or buyer")
-            if any(row["player_id"] == sale.player_id for row in state.get("sales", [])):
-                raise HTTPException(409, "Player was already sold in this run")
-            market = state.get("market", {}).copy()
-            buyer = (Franchise.model_validate(market[sale.team]) if sale.team in market
-                     else workflow().purse.get(sale.team))
-            try:
-                sold = apply_sale(buyer, player, sale, workflow().purse.max_squad,
-                                  workflow().purse.max_overseas)
-            except ValueError as exc:
-                raise HTTPException(422, str(exc)) from exc
-            market[sale.team] = sold.model_dump()
-            event = {**sale.model_dump(), "name": player.name, "purse_before": buyer.purse_cr,
-                     "purse_after": sold.purse_cr,
-                     "message": f"{player.name} sold to {sale.team} for Rs {sale.price_cr} Cr"}
-            values = {"step": "sale", "market": market, "sales": [event], "replaying": True,
-                      "franchise": market.get(state["team"], state["franchise"])}
-            if result.gate:
-                workflow().graph.update_state(config(run_id), values, as_node="supervisor")
-            active.add(run_id)
-        background.add_task(execute, run_id, None if result.gate else values)
-        return RunView(id=run_id, status="running")
 
     @app.get("/players/{player_id}")
     def player(player_id: str) -> PlayerView:

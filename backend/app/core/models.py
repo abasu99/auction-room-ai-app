@@ -31,7 +31,7 @@ class Player(BaseModel):
 class SquadMember(BaseModel):
     player_id: str
     name: str
-    role: Role
+    role: Role | None = None
     is_overseas: bool
 
 

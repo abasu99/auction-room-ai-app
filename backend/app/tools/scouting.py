@@ -60,15 +60,21 @@ class PurseTool:
 
 
 class SearchTool(Protocol):
+    label: str
+
     def search(self, query: str) -> list[dict[str, str]]: ...
 
 
 class MockSearch:
+    label = "test fixture"
+
     def search(self, query: str) -> list[dict[str, str]]:
         return []
 
 
 class BraveSearch:
+    label = "Brave Search"
+
     def search(self, query: str) -> list[dict[str, str]]:
         def send() -> httpx.Response:
             result = httpx.get("https://api.search.brave.com/res/v1/web/search",
@@ -79,3 +85,39 @@ class BraveSearch:
 
         return [{key: str(item.get(key, "")) for key in ("title", "url", "description")}
                 for item in retry(send).json().get("web", {}).get("results", [])]
+
+
+class TavilySearch:
+    label = "Tavily"
+
+    def __init__(self, api_key: str) -> None:
+        self.api_key = api_key
+
+    def search(self, query: str) -> list[dict[str, str]]:
+        def send() -> httpx.Response:
+            response = httpx.post(
+                "https://api.tavily.com/search",
+                headers={"Authorization": f"Bearer {self.api_key}"},
+                json={"query": query, "search_depth": "basic", "max_results": 3},
+                timeout=8,
+            )
+            response.raise_for_status()
+            return response
+
+        payload = retry(send).json()
+        if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
+            raise ValueError("Unexpected Tavily response")
+        return [
+            {"title": str(item.get("title") or ""), "url": item["url"],
+             "description": str(item.get("content") or "")}
+            for item in payload["results"]
+            if isinstance(item, dict) and isinstance(item.get("url"), str)
+            and item["url"].startswith(("https://", "http://"))
+        ][:3]
+
+
+def configured_search() -> SearchTool | None:
+    tavily_key = os.getenv("TAVILY_API_KEY", "").strip()
+    if tavily_key:
+        return TavilySearch(tavily_key)
+    return BraveSearch() if os.getenv("BRAVE_API_KEY", "").strip() else None

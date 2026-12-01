@@ -9,8 +9,8 @@ from backend.app.tools.scouting import StatsTool
 from backend.app.rag.index import EvidenceIndex
 
 
-def brief_agent(brief: str, llm: LLM) -> tuple[PlayerProfile, Usage, bool]:
-    profile, usage, fallback = llm.profile(brief)
+def brief_agent(brief: str, llm: LLM, *, strict: bool = False) -> tuple[PlayerProfile, Usage, bool]:
+    profile, usage, fallback = llm.profile(brief, strict=strict)
     missing = [label for value, label in (
         (profile.role, "role"), (profile.phase, "phase"),
         (profile.budget_cap_cr, "maximum bid in crore"),

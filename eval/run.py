@@ -35,7 +35,7 @@ def run() -> None:
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         database = root / "stats.sqlite"
-        ingest(database, ROOT / "data/sample")
+        ingest(database, ROOT / "data/sample", ROOT / "data/sample/auction_pool.csv")
         with checkpoints(root / "checkpoint.sqlite") as saver:
             graph = Workflow(StatsTool(database), saver, evidence).graph
             for i, (target, phase, cap, role, overseas) in enumerate(CASES):

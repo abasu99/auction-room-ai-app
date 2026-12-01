@@ -14,6 +14,7 @@ import psycopg
 from backend.app.rag.vector import PgVectorStore
 from backend.app.tools.scouting import StatsTool
 from backend.app.core.models import PlayerProfile
+from backend.app.data.store import connect
 
 
 def tokens(text: str) -> list[str]:
@@ -32,6 +33,8 @@ def cosine(a: Counter[int], b: Counter[int]) -> float:
 
 def generate(stats: StatsTool) -> list[dict[str, Any]]:
     docs = []
+    with connect(stats.path) as db:
+        latest = db.execute("SELECT MAX(date) FROM matches").fetchone()[0]
     for player in stats.pool(PlayerProfile()):
         for row in stats.stats(player.player_id):
             if row["matchup"] != "all" or not row["meets_minimum"]:
@@ -43,7 +46,7 @@ def generate(stats: StatsTool) -> list[dict[str, Any]]:
                 "id": row["id"].replace("stat:", "doc:"),
                 "player_id": player.player_id, "role": player.role,
                 "doc_type": "statistical scouting profile", "synthetic": True,
-                "date": "2024-05-26", "source": row["id"],
+                "date": latest, "source": row["id"],
                 "text": f"{player.name} {row['phase']} {row['discipline']} sample: "
                         f"{metric} across {row['balls']} balls.",
             })

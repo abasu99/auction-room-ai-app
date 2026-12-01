@@ -11,7 +11,7 @@ from xml.sax.saxutils import escape
 
 def budget_agent(team: dict[str, Any], shortlist: list[dict[str, Any]],
                  max_squad: int, max_overseas: int) -> list[dict[str, Any]]:
-    roles = Counter(item["role"] for item in team["squad"])
+    roles = Counter(item.get("role") for item in team["squad"])
     result = []
     for player in shortlist:
         reasons = []
@@ -22,7 +22,7 @@ def budget_agent(team: dict[str, Any], shortlist: list[dict[str, Any]],
         if player["base_price_cr"] > team["purse_cr"]:
             reasons.append("Base price exceeds remaining purse")
         result.append({"player_id": player["player_id"], "eligible": not reasons,
-                       "reasons": reasons, "same_role_count": roles[player["role"]]})
+                       "reasons": reasons, "same_role_count": roles[player["role"]] if roles[None] == 0 else None})
     return result
 
 
@@ -33,7 +33,7 @@ def bidding_agent(shortlist: list[dict[str, Any]], budget: list[dict[str, Any]],
         {"player_id": player["player_id"], "name": player["name"], "rank": rank,
          "base_price_cr": player["base_price_cr"],
          "ceiling_cr": round(min(purse, cap, player["base_price_cr"] * 2), 2),
-         "reason": "Capped at the lowest of purse, brief cap and twice the sample base price."}
+         "reason": "Capped at the lowest of purse, brief cap and twice the listed base price."}
         for rank, player in enumerate(
             (item for item in shortlist if item["player_id"] in eligible), 1
         )
@@ -41,21 +41,26 @@ def bidding_agent(shortlist: list[dict[str, Any]], budget: list[dict[str, Any]],
 
 
 def outreach_agent(bids: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return [{"player_id": row["player_id"], "subject": f"Video scouting call for {row['name']}",
-             "body": f"Hello, would {row['name']} be available for a video scouting call? "
-                     "Please share suitable times."} for row in bids]
+    return [{"player_id": row["player_id"], "subject": f"Scouting outreach for {row['name']}",
+             "body": f"Hello, our scouting team would like to discuss an IPL opportunity with {row['name']}. "
+                     "Please let us know the best way to follow up."} for row in bids]
 
 
 def report_agent(team: str, shortlist: list[dict[str, Any]],
-                 bids: list[dict[str, Any]]) -> dict[str, str]:
+                 bids: list[dict[str, Any]], *, live_data: bool = False,
+                 pool_season: int | None = None) -> dict[str, str]:
+    source = "Configured auction inputs." if live_data else "Synthetic auction inputs."
+    if pool_season:
+        source = f"Player pool and reserve prices are from the IPL {pool_season} auction."
     reports = {"board": f"# {team} auction board\n\n"
-               "Synthetic auction inputs. Historical statistics from Cricsheet.\n\n" +
+               f"{source} Historical statistics from Cricsheet.\n\n" +
                ("\n".join(f"- {bid['rank']}. {bid['name']}: up to Rs {bid['ceiling_cr']} Cr"
                           for bid in bids) or "No approved bid targets.")}
     ceilings = {bid["player_id"]: bid["ceiling_cr"] for bid in bids}
     for player in shortlist:
         claims = "\n".join(f"- {item['text']} [{item['citation']}]" for item in player["claims"])
-        docs = "\n".join(f"- {chunk['text']} [{chunk['id']}] (synthetic scouting note)"
+        docs = "\n".join(f"- {chunk['text']} [{chunk['id']}]"
+                         + (" (synthetic scouting note)" if chunk.get("synthetic") else "")
                          for chunk in player["evidence"])
         bid = ceilings.get(player["player_id"])
         recommendation = f"Approved ceiling: Rs {bid} Cr" if bid else "No approved ceiling."

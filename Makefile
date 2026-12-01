@@ -11,7 +11,8 @@ ingest:
 	$(PYTHON) -m scripts.generate_docs
 
 dev:
-	@$(PYTHON) -m uvicorn backend.app.api.main:app --port 8000 & api=$$!; \
+	@if [ -f .env ]; then set -a; . ./.env; set +a; fi; \
+	$(PYTHON) -m uvicorn backend.app.api.main:app --port 8000 & api=$$!; \
 	npm --prefix frontend run dev & ui=$$!; \
 	trap 'kill $$api $$ui 2>/dev/null || true' EXIT INT TERM; wait
 
@@ -27,3 +28,4 @@ typecheck:
 
 eval:
 	LLM_PROVIDER=fake $(PYTHON) -m eval.run
+	$(PYTHON) -m eval.chat_retrieval

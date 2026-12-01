@@ -95,3 +95,15 @@ pre { margin: 12px 0; white-space: pre-wrap; color: var(--muted); font-size: 12p
 }
 .replay > p { margin: 8px 0; }
 .sale { display: grid; gap: 3px; margin: 10px 0; padding: 10px; background: #223c35; border-radius: 7px; }
+
+.ipl-chat { margin: 0 auto; max-width: 850px; }
+.ipl-chat form { margin-top: 20px; }
+.ipl-chat form label { font-size: 13px; font-weight: 650; }
+.ipl-chat textarea { min-height: 64px; }
+.chat-transcript { display: flex; flex-direction: column; gap: 12px; }
+.chat-turn { padding: 13px; border: 1px solid var(--border); border-radius: 8px; background: #101725; }
+.chat-turn p + p { margin-top: 8px; }
+.chat-question { color: var(--mint); font-weight: 700; }
+.chat-source { margin-top: 7px; color: var(--muted); font-size: 13px; }
+.chat-source summary { cursor: pointer; }
+.chat-source p { margin: 4px 0; }

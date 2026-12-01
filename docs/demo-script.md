@@ -1,15 +1,12 @@
-# Five-minute demo
+# Operator walkthrough
 
-1. Start the stack with `docker compose up --build -d --wait`. Open
-   [the war room](http://localhost:5173).
-2. Leave CSK selected and run the pre-filled Indian death-overs seamer brief.
-   Watch the activity feed, open a phase statistic and inspect a synthetic scouting source.
-3. Approve the shortlist. At the bid gate, click **Simulate top target sale**.
-   The feed records the sale, the purse and squad update, and the replay panel
-   shows the new ranks and ceilings. The revised bid plan requires fresh approval.
-4. While paused, run `docker compose restart api`. Wait for
-   `curl --fail http://localhost:8000/health` to succeed. Refresh the browser,
-   keeping the run ID in its URL, then approve the bid ceilings.
-5. Review and approve the drafts to generate mock outreach receipts. Export
-   the board and player dossiers using **Export PDF** or **Export Markdown**.
-   Reopen the run from **Run history**.
+1. Configure verified auction inputs, model credentials and SMTP in the
+   [README](../README.md). Start the stack with `docker compose up --build -d --wait`.
+2. Run a scouting brief. Review the stats citations and any supplied scouting
+   sources, approve the shortlist and review bid ceilings.
+3. At outreach approval, review the subject and body. To verify email
+   delivery, enter an inbox you control on a single draft and click
+   **Approve and send email**. Check both the app's SMTP acceptance receipt
+   and your inbox.
+4. Export the PDF or Markdown dossier. To verify checkpoint durability,
+   restart the API during a separate paused run and resume from Run history.

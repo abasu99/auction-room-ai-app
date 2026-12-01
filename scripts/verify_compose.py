@@ -1,13 +1,14 @@
 """Smoke-test the running Compose stack, including a real API process restart."""
 
 import json
+import os
 import subprocess
 import time
 from typing import Any
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
-API = "http://localhost:8000"
+API = f"http://localhost:{os.getenv('API_PORT', '8000')}"
 
 
 def call(route: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -45,25 +46,17 @@ def main() -> None:
     route = f"/runs/{run['id']}"
     approve(route, "shortlist")
     before = wait(route, "bids")
-    state = before["state"]
-    top = state["bid_plan"][0]
-    call("/simulate/auction", {"run_id": run["id"], "sale": {
-        "player_id": top["player_id"], "team": "CSK", "price_cr": top["base_price_cr"],
-    }})
-    updated = wait(route, "bids")
-    assert updated["gate"]["id"] != before["gate"]["id"]
-    assert updated["state"]["bid_plan"][0]["player_id"] != top["player_id"]
-    assert updated["state"]["franchise"]["purse_cr"] < state["franchise"]["purse_cr"]
     subprocess.run(["docker", "compose", "restart", "api"], check=True)
     wait("/health")
-    assert wait(route, "bids")["gate"]["id"] == updated["gate"]["id"]
+    assert wait(route, "bids")["gate"]["id"] == before["gate"]["id"]
     approve(route, "bids")
-    approve(route, "outreach")
+    outreach = wait(route, "outreach")
+    call(f"{route}/resume", {"gate": outreach["gate"]["id"], "action": "reject"})
     completed = wait(route)
     assert completed["state"]["dossiers"]["board"]
     with urlopen(f"{API}{route}/report/pdf", timeout=5) as pdf:
         assert pdf.read(4) == b"%PDF"
-    print("Compose replay, Postgres restart, approval and PDF export passed")
+    print("Compose Postgres restart, approval and PDF export passed")
 
 
 if __name__ == "__main__":
