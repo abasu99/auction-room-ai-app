@@ -81,3 +81,12 @@ def test_history_api_and_citation_filters(tmp_path: Path, monkeypatch) -> None:
         assert result.json()
         assert {r["document_id"] for r in result.json()} == {"season-2024"}
         assert all(r["page"] >= 6 and r["source_url"].startswith("https://") for r in result.json())
+
+
+def test_offline_champion_answer_uses_the_season_winner() -> None:
+    from backend.app.core.llm import LLM
+    from backend.app.rag.chat import answer_question, knowledge_index
+
+    response = answer_question("Who won IPL in 2022?", knowledge_index(), LLM())
+    assert response.supported and "Gujarat Titans won the title" in response.answer
+    assert response.sources[0].title == "IPL 2022 season and standings"

@@ -92,7 +92,11 @@ def retrieve_question(index: EvidenceIndex, question: str, limit: int = 5) -> li
         if passages:
             return passages
 
-    table_intent = {"standings", "table", "nrr"}.intersection(words) or any(
+    season_winner = bool(re.fullmatch(
+        r"(?:who|which team) won (?:the )?(?:20[0-9]{2} )?ipl(?: (?:in )?20[0-9]{2})?[?.]?",
+        folded_question.strip(),
+    ))
+    table_intent = season_winner or {"standings", "table", "nrr"}.intersection(words) or any(
         term in folded_question for term in ("orange cap", "purple cap", "run scorer", "wicket taker", "emerging player")
     )
     if table_intent and selected_year and not {"squad", "squads"}.intersection(words):
@@ -148,7 +152,10 @@ def answer_question(question: str, index: EvidenceIndex, llm: TextProvider,
                      for sentence in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])", source.excerpt)
                      if len(sentence) <= 800]
         def hit(text: str) -> int:
-            return len(query_terms & set(re.findall(r"[a-z0-9]+", text.lower())))
+            overlap = len(query_terms & set(re.findall(r"[a-z0-9]+", text.lower())))
+            season_winner = re.search(r"\bwon (?:the )?(?:ipl|trophy|title)\b", question.lower())
+            title = "won the title" in text.lower()
+            return overlap + (2 if season_winner and title else 0)
 
         if query_terms and sentences:
             sentence, source = max(sentences, key=lambda item: hit(item[0]))

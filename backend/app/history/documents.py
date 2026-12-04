@@ -56,7 +56,7 @@ def build_documents(path: Path, years: tuple[int, ...]) -> list[dict[str, Any]]:
             runner = metadata.get("runner_up")
             headline = f"IPL {season} contains {match_count} recorded matches."
             if winner and runner:
-                headline += f" {names.get(winner['team'], winner['team'])} won the title; " \
+                headline += f" In IPL {season}, {names.get(winner['team'], winner['team'])} won the title; " \
                             f"{names.get(runner['team'], runner['team'])} finished runner-up."
             for award, metric in (("runs_leader", "runs"), ("wickets_leader", "wickets")):
                 for key, row in metadata.items():
