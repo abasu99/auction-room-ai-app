@@ -52,8 +52,38 @@ If those ports are in use, run
 [port 5174](http://localhost:5174).
 
 For local development, set `AUCTION_DATA_DIR=./data/live` in `.env`, then run
-`make setup` and `make dev`. Keep the app on loopback or deploy it behind
-authenticated access. The local app does not implement user accounts.
+`make setup` and `make dev`. Keep the local app on loopback. For access through an HTTPS reverse proxy,
+set `AUTH_SECURE_COOKIE=true` and preserve the browser's Host header.
+
+## Accounts and roles
+
+The live app requires sign-in. Build the images and create an approver in the
+shared application volume before applying the update. The password prompt
+does not echo input.
+
+```sh
+docker compose build
+docker compose run --rm --no-deps api python -m backend.app.core.auth upsert auction-lead --role approver
+docker compose up -d --wait
+```
+
+For local development, use
+`.venv/bin/python -m backend.app.core.auth upsert auction-lead --role approver`.
+Repeat the command with a different username to create another account. The
+roles are cumulative and apply to a shared workspace.
+
+| Role | Permissions |
+| --- | --- |
+| Viewer | Read runs, reports, player and franchise data, and the handbook |
+| Analyst | Viewer access, plus start scouting runs, answer clarification prompts, and use IPL Q&A |
+| Approver | Analyst access, plus approve or reject shortlists, bids, and outreach |
+
+Use `upsert` again to reset a password or change a role. Use
+`docker compose exec api python -m backend.app.core.auth disable USERNAME`
+to disable an account. Both operations revoke existing sessions. Account
+administration requires access to the host or API container. The app records
+the authenticated actor on approval decisions. Roles apply across the workspace,
+including run history. A configured approver can approve runs they initiated.
 
 ## Send an email
 
@@ -73,7 +103,7 @@ will never automatically send a second message.
 | Capability | Code |
 | --- | --- |
 | LangGraph, typed agent state and durable approvals | [Workflow](backend/app/graph/workflow.py) |
-| Historical analytics, RAG and citations | [Statistics](backend/app/data/store.py), [retrieval](backend/app/rag/index.py), [pgvector](backend/app/rag/vector.py) |
+| Historical analytics, RAG and citations | [Statistics](backend/app/data/store.py), [retrieval](backend/app/rag/index.py), [Qdrant](backend/app/rag/vector.py) |
 | Real provider integrations | [Model](backend/app/core/llm.py), [search](backend/app/tools/scouting.py), [SMTP](backend/app/tools/outreach.py) |
 | Live activity, review and receipts | [React workspace](frontend/src/main.tsx), [FastAPI](backend/app/api/main.py) |
 | Engineering and quality | [JSON logs](backend/app/core/observability.py), [CI](.github/workflows/ci.yml), [evaluation](eval/REPORT.md) |
@@ -113,3 +143,20 @@ key is available, and validates cited IDs and excerpts before returning claims.
 `make eval` includes the PDF retrieval benchmark. Questions are independent
 and the transcript lasts while the Q&A panel is open.
 # auction-room-ai-app
+
+
+### Vector storage
+
+Compose starts a dedicated Qdrant service with a named data volume. The API
+stores hashed text vectors in the `ipl_handbook_lexical` collection and
+OpenAI semantic embeddings in `ipl_handbook_semantic`. If a scouting
+corpus is supplied, its vectors use `scouting_evidence`. Qdrant point
+payloads preserve citation metadata, including the PDF page where applicable.
+Postgres continues to store LangGraph checkpoints and SQLite stores the
+scouting statistics. The API can use local retrieval when Qdrant is
+unavailable.
+
+Inspect the local collections in the [Qdrant dashboard](http://localhost:6335/dashboard).
+The port is bound to loopback. For a non-Compose API, `QDRANT_URL` is optional.
+If your Qdrant server requires authentication, provide its key through
+`QDRANT_API_KEY` in the API environment.

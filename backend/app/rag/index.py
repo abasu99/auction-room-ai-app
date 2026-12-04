@@ -9,9 +9,9 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-import psycopg
+import httpx
 
-from backend.app.rag.vector import PgVectorStore
+from backend.app.rag.vector import QdrantStore
 from backend.app.tools.scouting import StatsTool
 from backend.app.core.models import PlayerProfile
 from backend.app.data.store import connect
@@ -56,7 +56,7 @@ def generate(stats: StatsTool) -> list[dict[str, Any]]:
 class EvidenceIndex:
     def __init__(self, documents: list[dict[str, Any]], chunk_words: int = 100) -> None:
         self.chunks: list[dict[str, Any]] = []
-        self.vector_store: PgVectorStore | None = None
+        self.vector_store: QdrantStore | None = None
         for doc in documents:
             words = doc["text"].split()
             for start in range(0, len(words), chunk_words):
@@ -69,8 +69,9 @@ class EvidenceIndex:
         self.frequency = Counter(word for item in self.counts for word in item)
         self.length = sum(map(lambda item: sum(item.values()), self.counts)) / max(1, len(self.chunks))
 
-    def persist_vectors(self, url: str) -> None:
-        self.vector_store = PgVectorStore(url, self.chunks, self.vectors)
+    def persist_vectors(self, url: str, collection: str, api_key: str = "") -> None:
+        if self.chunks:
+            self.vector_store = QdrantStore(url, collection, self.chunks, self.vectors, api_key=api_key)
 
     @classmethod
     def load(cls, path: Path) -> "EvidenceIndex":
@@ -96,8 +97,8 @@ class EvidenceIndex:
         if self.vector_store:
             try:
                 vector = self.vector_store.rank(query_vector, list(lexical))
-            except psycopg.Error:
-                logging.getLogger("auctionforge").warning("pgvector unavailable; used local vectors")
+            except (httpx.HTTPError, ValueError, TypeError, KeyError):
+                logging.getLogger("auctionforge").warning("Qdrant unavailable; used local vectors")
         fused: dict[int, float] = {}
         for scores in (lexical, vector):
             for rank, index in enumerate(sorted(scores, key=lambda i: -scores[i])[:30]):

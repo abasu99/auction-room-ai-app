@@ -1,20 +1,23 @@
 """Smoke-test the running Compose stack, including a real API process restart."""
 
+import getpass
 import json
 import os
 import subprocess
 import time
+from http.cookiejar import CookieJar
 from typing import Any
 from urllib.error import URLError
-from urllib.request import Request, urlopen
+from urllib.request import HTTPCookieProcessor, Request, build_opener
 
 API = f"http://localhost:{os.getenv('API_PORT', '8000')}"
+CLIENT = build_opener(HTTPCookieProcessor(CookieJar()))
 
 
 def call(route: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
     request = Request(API + route, json.dumps(payload).encode() if payload is not None else None,
                       {"Content-Type": "application/json"})
-    with urlopen(request, timeout=5) as response:
+    with CLIENT.open(request, timeout=5) as response:
         return json.load(response)
 
 
@@ -42,6 +45,10 @@ def approve(route: str, gate: str) -> None:
 
 def main() -> None:
     wait("/health")
+    username = os.getenv("AUCTIONFORGE_TEST_USER") or input("Approver username: ")
+    password = getpass.getpass("Approver password: ")
+    session = call("/auth/login", {"username": username, "password": password})
+    assert session["user"]["role"] == "approver"
     run = call("/runs", {"brief": "Find an Indian seamer for the death under Rs 4 Cr.", "team": "CSK"})
     route = f"/runs/{run['id']}"
     approve(route, "shortlist")
@@ -54,7 +61,7 @@ def main() -> None:
     call(f"{route}/resume", {"gate": outreach["gate"]["id"], "action": "reject"})
     completed = wait(route)
     assert completed["state"]["dossiers"]["board"]
-    with urlopen(f"{API}{route}/report/pdf", timeout=5) as pdf:
+    with CLIENT.open(f"{API}{route}/report/pdf", timeout=5) as pdf:
         assert pdf.read(4) == b"%PDF"
     print("Compose Postgres restart, approval and PDF export passed")
 

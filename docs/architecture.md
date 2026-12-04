@@ -16,7 +16,10 @@ flowchart TD
     Outreach --> Report["Report and PDF"]
     SMTP --> Report
     Discovery --> Stats["SQLite phase stats"]
-    Analyst --> RAG["BM25, vector retrieval and reranking"]
+    Analyst --> RAG["BM25 and Qdrant vector retrieval"]
+    API --> Handbook["IPL Handbook Q&A"]
+    Handbook --> Qdrant["Qdrant · PDF chunk vectors"]
+    RAG --> Qdrant
     Supervisor --> Checkpoints["SQLite or Postgres checkpoints"]
 ```
 

@@ -75,7 +75,7 @@ def test_configured_auction_data_uses_supplied_purse(
 
 def test_runtime_requires_verified_inputs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("AUCTION_DATA_DIR", raising=False)
-    with TestClient(create_app(tmp_path)) as client:
+    with TestClient(create_app(tmp_path, auth_enabled=False)) as client:
         assert client.get("/health").json()["status"] == "setup_required"
         assert any("Set AUCTION_DATA_DIR" in issue for issue in client.get("/config").json()["setup_issues"])
         assert client.post("/runs", json={"brief": BRIEF}).status_code == 503
@@ -93,7 +93,7 @@ def test_startup_reports_missing_pool_and_email_together(
     monkeypatch.setenv("OPENAI_API_KEY", "fixture-key")
     for name in ("SMTP_HOST", "SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_FROM"):
         monkeypatch.delenv(name, raising=False)
-    with TestClient(create_app(tmp_path / "var")) as client:
+    with TestClient(create_app(tmp_path / "var", auth_enabled=False)) as client:
         result = client.get("/config").json()
         assert not result["ready"]
         message = " ".join(result["setup_issues"])

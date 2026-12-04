@@ -14,6 +14,7 @@ from backend.app.data.store import ROOT
 from backend.app.rag.index import EvidenceIndex
 from backend.app.rag.pdf import handbook_pages
 from backend.app.rag.semantic import embed
+from backend.app.rag.vector import QdrantStore
 
 HANDBOOK = ROOT / "data/knowledge/ipl-handbook.pdf"
 NO_EVIDENCE = "I couldn’t find enough evidence in the IPL Handbook to answer that question."
@@ -81,26 +82,36 @@ def retrieve_question(index: EvidenceIndex, question: str, limit: int = 5) -> li
 
 
 def answer_question(question: str, index: EvidenceIndex, llm: TextProvider,
-                    vectors: list[list[float]] | None = None) -> Answer:
+                    vectors: list[list[float]] | None = None,
+                    vector_store: QdrantStore | None = None) -> Answer:
     chunks = retrieve_question(index, question)
     embedding_usage = Usage()
     retrieval = "hybrid"
-    if vectors:
+    if vectors or vector_store:
         try:
             query, embedding_usage = embed([question])
             by_id = {chunk["id"]: chunk for chunk in index.chunks}
-            semantic = sorted(zip(index.chunks, vectors, strict=True), key=lambda pair: -sum(
-                a * b for a, b in zip(pair[1], query[0], strict=True)
-            ))
+            semantic_ids: list[int] = []
+            if vector_store:
+                try:
+                    scores_by_position = vector_store.rank(query[0], list(range(len(index.chunks))), limit=5)
+                    semantic_ids = sorted(scores_by_position, key=lambda position: -scores_by_position[position])
+                    retrieval = "qdrant-semantic-hybrid"
+                except (httpx.HTTPError, KeyError, ValueError, TypeError):
+                    logging.getLogger("auctionforge").warning("Qdrant semantic search unavailable; using local vectors")
+            if not semantic_ids and vectors:
+                semantic_ids = sorted(range(len(vectors)), key=lambda position: -sum(
+                    a * b for a, b in zip(vectors[position], query[0], strict=True)
+                ))[:5]
+                retrieval = "semantic-hybrid"
             # The embedding service returns normalized vectors. Fuse its cosine ranking
             # with the existing BM25 and hashed-vector ranking using reciprocal ranks.
             scores: dict[str, float] = {}
-            for ranking in (chunks, [chunk for chunk, _ in semantic[:5]]):
+            for ranking in (chunks, [index.chunks[position] for position in semantic_ids]):
                 for rank, chunk in enumerate(ranking, 1):
                     key = chunk["id"]
                     scores[key] = scores.get(key, 0) + 1 / (20 + rank)
             chunks = [by_id[key] for key in sorted(scores, key=lambda key: (-scores[key], key))[:5]]
-            retrieval = "semantic-hybrid"
         except (httpx.HTTPError, KeyError, ValueError, TypeError):
             logging.getLogger("auctionforge").warning("IPL Q&A semantic retrieval unavailable; used local ranking")
     if not chunks:

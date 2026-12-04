@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from threading import Lock
 from typing import Any, Literal
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 import httpx
@@ -21,6 +22,7 @@ from langgraph.types import Command
 from pydantic import BaseModel, Field
 
 from backend.app.agents.auction import render_pdf
+from backend.app.core.auth import Accounts, COOKIE, SESSION_SECONDS, LoginThrottled, Role, User, account_path
 from backend.app.core.observability import configure_logging
 from backend.app.core.models import Franchise, Player
 from backend.app.data.store import ROOT, connect, ingest
@@ -30,6 +32,7 @@ from backend.app.tools.scouting import PurseTool, StatsTool
 from backend.app.rag.index import EvidenceIndex
 from backend.app.rag.chat import HANDBOOK, Answer, ChatUnavailable, Question, answer_question, knowledge_index
 from backend.app.rag.semantic import embed
+from backend.app.rag.vector import QdrantStore
 
 logger = logging.getLogger("auctionforge")
 
@@ -37,10 +40,20 @@ logger = logging.getLogger("auctionforge")
 class IntegrationStatus(BaseModel):
     ready: bool = True
     pool_season: int | None = None
+    vector_store: str = "local"
     setup_issues: list[str] = Field(default_factory=list)
     llm: str
     search: str
     email: str
+
+
+class LoginInput(BaseModel):
+    username: str = Field(min_length=1, max_length=80)
+    password: str = Field(min_length=1, max_length=256)
+
+
+class SessionView(BaseModel):
+    user: User | None
 
 
 class RunInput(BaseModel):
@@ -84,8 +97,11 @@ def config(run_id: str) -> RunnableConfig:
 
 
 def create_app(data_dir: Path | None = None, *, require_live: bool = True,
-               email: EmailTool | None = None) -> FastAPI:
+               email: EmailTool | None = None, auth_enabled: bool | None = None) -> FastAPI:
     root = data_dir or Path(os.getenv("VAR_DIR", str(ROOT / "var")))
+    auth_enabled = require_live if auth_enabled is None else auth_enabled
+    accounts = Accounts(account_path(root))
+    secure_cookie = os.getenv("AUTH_SECURE_COOKIE", "").lower() == "true"
     live_dir = os.getenv("AUCTION_DATA_DIR")
     dataset = Path(live_dir) if live_dir else None
     if dataset:
@@ -99,6 +115,8 @@ def create_app(data_dir: Path | None = None, *, require_live: bool = True,
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         configure_logging()
+        if auth_enabled:
+            accounts.setup()
         mail = email
         problems = []
         app.state.pool_season = None
@@ -151,11 +169,17 @@ def create_app(data_dir: Path | None = None, *, require_live: bool = True,
                        "brief TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
         database_url = os.getenv("DATABASE_URL", "")
         chat_index = knowledge_index()
-        if database_url:
-            await asyncio.to_thread(evidence.persist_vectors, database_url)
-            await asyncio.to_thread(chat_index.persist_vectors, database_url)
+        vector_url = os.getenv("QDRANT_URL", "").strip()
+        vector_key = os.getenv("QDRANT_API_KEY", "")
+        if vector_url:
+            try:
+                await asyncio.to_thread(evidence.persist_vectors, vector_url, "scouting_evidence", vector_key)
+                await asyncio.to_thread(chat_index.persist_vectors, vector_url, "ipl_handbook_lexical", vector_key)
+            except (httpx.HTTPError, KeyError, ValueError, TypeError):
+                logger.warning("Qdrant lexical indexing unavailable; using local vectors")
         app.state.chat_index = chat_index
         app.state.chat_vectors = None
+        app.state.chat_vector_store = None
         if require_live and os.getenv("OPENAI_API_KEY") and chat_index.chunks:
             try:
                 vectors, usage = await asyncio.to_thread(
@@ -163,6 +187,14 @@ def create_app(data_dir: Path | None = None, *, require_live: bool = True,
                 )
                 app.state.chat_vectors = vectors
                 logger.info({"event": "ipl_corpus_embedded", "chunks": len(vectors), **usage.model_dump()})
+                if vector_url:
+                    try:
+                        app.state.chat_vector_store = await asyncio.to_thread(
+                            QdrantStore, vector_url, "ipl_handbook_semantic", chat_index.chunks, vectors,
+                            api_key=vector_key,
+                        )
+                    except (httpx.HTTPError, KeyError, ValueError, TypeError):
+                        logger.warning("Qdrant semantic indexing unavailable; using local vectors")
             except (httpx.HTTPError, KeyError, ValueError, TypeError):
                 logger.warning("IPL Q&A embeddings unavailable; using local hybrid retrieval")
         with checkpoints(root / "checkpoints.sqlite", database_url) as saver:
@@ -176,8 +208,24 @@ def create_app(data_dir: Path | None = None, *, require_live: bool = True,
         request.state.request_id = uuid4().hex
         try:
             path = request.url.path
-            if app.state.setup_issues and path.startswith(("/runs", "/players", "/franchises")):
-                response: Response = error(request, 503, "setup_required", " ".join(app.state.setup_issues))
+            public = {"/health", "/auth/session", "/auth/login", "/auth/logout"}
+            user: User | None = None
+            if auth_enabled and path != "/health":
+                user = await asyncio.to_thread(accounts.identify, request.cookies.get(COOKIE, ""))
+            request.state.user = user
+            origin = request.headers.get("origin")
+            cross_origin = origin is not None and urlsplit(origin).netloc.lower() != request.headers.get("host", "").lower()
+            if auth_enabled and request.method == "POST" and (
+                cross_origin or request.headers.get("sec-fetch-site") == "cross-site"
+            ):
+                response: Response = error(request, 403, "forbidden", "Cross-origin actions are unavailable")
+            elif auth_enabled and path not in public and user is None:
+                response = error(request, 401, "sign_in_required", "Sign in to AuctionForge")
+            elif (auth_enabled and request.method == "POST" and path.rstrip("/") in {"/runs", "/chat"}
+                  and (user is None or not user.allows("analyst"))):
+                response = error(request, 403, "forbidden", "Analyst or approver access is required")
+            elif app.state.setup_issues and path.startswith(("/runs", "/players", "/franchises")):
+                response = error(request, 503, "setup_required", " ".join(app.state.setup_issues))
             else:
                 response = await call_next(request)
         except Exception:
@@ -186,6 +234,8 @@ def create_app(data_dir: Path | None = None, *, require_live: bool = True,
                 "run_id": request.path_params.get("run_id"),
             })
             response = error(request, 500, "internal", "Unexpected server error")
+        if auth_enabled and request.url.path != "/health":
+            response.headers["Cache-Control"] = "no-store"
         response.headers["X-Request-ID"] = request.state.request_id
         return response
 
@@ -244,6 +294,36 @@ def create_app(data_dir: Path | None = None, *, require_live: bool = True,
             with lock:
                 active.discard(run_id)
 
+    @app.get("/auth/session")
+    def session(request: Request, response: Response) -> SessionView:
+        response.headers["Cache-Control"] = "no-store"
+        return SessionView(user=request.state.user if auth_enabled else User(username="test", role="approver"))
+
+    @app.post("/auth/login")
+    def login(payload: LoginInput, request: Request, response: Response) -> SessionView:
+        if not auth_enabled:
+            raise HTTPException(404, "Account sign-in is disabled")
+        try:
+            result = accounts.login(payload.username, payload.password)
+        except LoginThrottled as exc:
+            raise HTTPException(429, str(exc)) from None
+        if not result:
+            raise HTTPException(401, "Invalid username or password")
+        user, token = result
+        accounts.logout(request.cookies.get(COOKIE, ""))
+        response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, httponly=True,
+                            secure=secure_cookie, samesite="strict")
+        response.headers["Cache-Control"] = "no-store"
+        return SessionView(user=user)
+
+    @app.post("/auth/logout", status_code=204)
+    def logout(request: Request) -> Response:
+        if auth_enabled:
+            accounts.logout(request.cookies.get(COOKIE, ""))
+        response = Response(status_code=204)
+        response.delete_cookie(COOKIE, httponly=True, secure=secure_cookie, samesite="strict")
+        return response
+
     @app.get("/config")
     def integrations() -> IntegrationStatus:
         if app.state.setup_issues:
@@ -252,6 +332,7 @@ def create_app(data_dir: Path | None = None, *, require_live: bool = True,
         current = workflow()
         return IntegrationStatus(
             pool_season=app.state.pool_season,
+            vector_store="Qdrant" if app.state.chat_vector_store or app.state.chat_index.vector_store else "local",
             llm=current.llm.provider,
             search=current.search.label if current.search else "disabled",
             email="SMTP" if current.email else "disabled",
@@ -273,7 +354,7 @@ def create_app(data_dir: Path | None = None, *, require_live: bool = True,
         started = time.monotonic()
         try:
             answer = answer_question(turn.question, app.state.chat_index, workflow().llm,
-                                     app.state.chat_vectors)
+                                     app.state.chat_vectors, app.state.chat_vector_store)
         except ChatUnavailable as exc:
             logger.warning({"event": "ipl_chat_failed", "request_id": request.state.request_id})
             raise HTTPException(502, str(exc)) from None
@@ -291,7 +372,7 @@ def create_app(data_dir: Path | None = None, *, require_live: bool = True,
         return [RunSummary.model_validate(dict(row)) for row in rows]
 
     @app.post("/runs", status_code=202)
-    def create(payload: RunInput, background: BackgroundTasks) -> RunView:
+    def create(payload: RunInput, background: BackgroundTasks, request: Request) -> RunView:
         if payload.team not in workflow().purse.franchises:
             raise HTTPException(422, "Unknown franchise")
         if len(payload.brief.strip()) < 8:
@@ -303,7 +384,9 @@ def create_app(data_dir: Path | None = None, *, require_live: bool = True,
         with lock:
             active.add(run_id)
         background.add_task(execute, run_id, {"run_id": run_id, "live_data": bool(dataset),
-                                             "pool_season": app.state.pool_season, **payload.model_dump()})
+                                             "pool_season": app.state.pool_season,
+                                             "created_by": request.state.user.username if request.state.user else None,
+                                             **payload.model_dump()})
         return RunView(id=run_id, status="running")
 
     @app.get("/runs/{run_id}")
@@ -311,11 +394,15 @@ def create_app(data_dir: Path | None = None, *, require_live: bool = True,
         return view(run_id)
 
     @app.post("/runs/{run_id}/resume", status_code=202)
-    def resume(run_id: str, payload: Decision, background: BackgroundTasks) -> RunView:
+    def resume(run_id: str, payload: Decision, background: BackgroundTasks, request: Request) -> RunView:
         with lock:
             result = view(run_id)
             if result.status != "paused" or not result.gate or payload.gate != result.gate["id"]:
                 raise HTTPException(409, "Approval gate has changed or is unavailable")
+            user: User | None = request.state.user
+            required_role: Role = "analyst" if result.gate["gate"] == "clarification" else "approver"
+            if auth_enabled and (user is None or not user.allows(required_role)):
+                raise HTTPException(403, f"{required_role.capitalize()} access is required for this decision")
             if result.gate["gate"] == "clarification" and payload.action != "reject":
                 if not payload.brief or not payload.brief.strip():
                     raise HTTPException(422, "Enter the missing brief details")
@@ -342,7 +429,12 @@ def create_app(data_dir: Path | None = None, *, require_live: bool = True,
                 except ValueError as exc:
                     raise HTTPException(422, "Enter one valid email address per selected draft") from exc
             active.add(run_id)
-        background.add_task(execute, run_id, Command(resume=payload.model_dump(exclude_none=True)))
+        decision = payload.model_dump(exclude_none=True)
+        if user:
+            decision["actor"] = user.username
+            logger.info({"event": "approval_submitted", "run_id": run_id, "actor": user.username,
+                         "role": user.role, "gate": result.gate["gate"], "action": payload.action})
+        background.add_task(execute, run_id, Command(resume=decision))
         return RunView(id=run_id, status="running")
 
     @app.get("/runs/{run_id}/events")
@@ -352,6 +444,10 @@ def create_app(data_dir: Path | None = None, *, require_live: bool = True,
         async def stream() -> AsyncIterator[str]:
             previous = ""
             while not await request.is_disconnected():
+                if auth_enabled and not await asyncio.to_thread(
+                    accounts.identify, request.cookies.get(COOKIE, ""),
+                ):
+                    break
                 result = await asyncio.to_thread(view, run_id)
                 message = result.model_dump_json()
                 if message != previous:

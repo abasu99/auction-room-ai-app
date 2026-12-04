@@ -8,5 +8,5 @@ __pycache__/
 var/
 node_modules/
 dist/
-
+docs/demo-script.md
 /data/live/

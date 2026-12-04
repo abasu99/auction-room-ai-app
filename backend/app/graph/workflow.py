@@ -31,6 +31,7 @@ logger = logging.getLogger("auctionforge")
 
 class AuctionState(TypedDict, total=False):
     run_id: str
+    created_by: str | None
     live_data: bool
     pool_season: int | None
     failure: str

@@ -107,3 +107,9 @@ pre { margin: 12px 0; white-space: pre-wrap; color: var(--muted); font-size: 12p
 .chat-source { margin-top: 7px; color: var(--muted); font-size: 13px; }
 .chat-source summary { cursor: pointer; }
 .chat-source p { margin: 4px 0; }
+
+.auth-panel { max-width: 420px; margin: 10vh auto 0; }
+.auth-panel form { display: grid; gap: 10px; }
+.auth-panel input { width: 100%; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.auth-panel button { justify-self: start; }
+.workspace-account { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 12px; }

@@ -34,7 +34,7 @@ type Stat = {
   strike_rate?: number;
   balls: number;
 } & Record<string, Scalar | undefined>;
-type Integrations = { ready: boolean; pool_season?: number; setup_issues: string[]; llm: string; search: string; email: string };
+type Integrations = { ready: boolean; vector_store?: string; pool_season?: number; setup_issues: string[]; llm: string; search: string; email: string };
 
 type Chunk = { id: string; source: string; text: string; synthetic: boolean };
 type Player = {
@@ -161,6 +161,9 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
         }
   );
   const result = await response.json();
+  if (response.status === 401 && !path.startsWith("/auth/")) {
+    window.dispatchEvent(new Event("auctionforge:session-expired"));
+  }
   if (!response.ok)
     throw new Error(
       typeof result.error?.message === "string"
@@ -522,7 +525,73 @@ function ApprovalPanel({
   );
 }
 
+type WorkspaceUser = { username: string; role: "viewer" | "analyst" | "approver" };
+
 function App() {
+  const [user, setUser] = useState<WorkspaceUser | null>();
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [pending, setPending] = useState(false);
+  const [sessionError, setSessionError] = useState("");
+  useEffect(() => {
+    request<{ user: WorkspaceUser | null }>("/auth/session")
+      .then(result => setUser(result.user))
+      .catch(() => { setSessionError("Could not check your session."); setUser(null); });
+    const expired = () => { setSessionError("Your session ended. Sign in again."); setUser(null); };
+    window.addEventListener("auctionforge:session-expired", expired);
+    return () => window.removeEventListener("auctionforge:session-expired", expired);
+  }, []);
+
+  async function signIn() {
+    setPending(true);
+    setSessionError("");
+    try {
+      const result = await request<{ user: WorkspaceUser }>("/auth/login", { username, password });
+      setPassword("");
+      setUser(result.user);
+    } catch (error) {
+      setSessionError((error as Error).message);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function signOut() {
+    try {
+      const response = await fetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok) throw new Error("Sign-out failed. Try again.");
+      setUser(null);
+      setSessionError("");
+    } catch (error) {
+      setSessionError((error as Error).message);
+    }
+  }
+
+  if (user) return <Workspace user={user} signOut={signOut} sessionError={sessionError} />;
+  return <main>
+    <section className="panel ipl-chat auth-panel">
+      <h1>AuctionForge</h1>
+      {user === undefined ? <p>Checking your session…</p> : <>
+        <form onSubmit={event => { event.preventDefault(); void signIn(); }}>
+          <h2>Sign in</h2>
+          <label htmlFor="auth-username">Username</label>
+          <input id="auth-username" required autoComplete="username" maxLength={80}
+            value={username} onChange={event => setUsername(event.target.value)} />
+          <label htmlFor="auth-password">Password</label>
+          <input id="auth-password" required autoComplete="current-password" maxLength={256} type="password"
+            value={password} onChange={event => setPassword(event.target.value)} />
+          {sessionError && <p className="error" role="alert">{sessionError}</p>}
+          <button className="primary" type="submit" disabled={pending}>{pending ? "Signing in…" : "Sign in"}</button>
+        </form>
+      </>}
+    </section>
+  </main>;
+}
+
+function Workspace({user, signOut, sessionError}: {
+  user: WorkspaceUser; signOut: () => Promise<void>; sessionError: string;
+}) {
+  const canRun = user.role !== "viewer";
   const [integrations, setIntegrations] = useState<Integrations>();
   const [page, setPage] = useState<"workspace" | "history" | "chat">("workspace");
   const [brief, setBrief] = useState(briefs[0][1]);
@@ -649,6 +718,7 @@ function App() {
           <button
             className={page === "chat" ? "active" : ""}
             onClick={() => { setError(""); setPage("chat"); }}
+            disabled={!canRun}
           >
             <MessageSquare size={16} /> IPL Q&A
           </button>
@@ -659,11 +729,15 @@ function App() {
             <History size={16} /> Run history
           </button>
         </nav>
+        <div className="workspace-account">
+          <span>{user.username} · {user.role}</span>
+          <button className="secondary" onClick={() => void signOut()}>Sign out</button>
+        </div>
       </header>
       <main>
-        {error && (
+        {(error || sessionError) && (
           <p className="error" role="alert">
-            {error}
+            {error || sessionError}
           </p>
         )}
         {integrations?.ready === false ? (
@@ -748,6 +822,7 @@ function App() {
                       className="primary"
                       onClick={start}
                       disabled={
+                        !canRun ||
                         !integrations?.ready ||
                         busy ||
                         run?.status === "running" ||
@@ -769,12 +844,14 @@ function App() {
                   </p>
                 ))}
                 {run?.gate && run.status === "paused" && (
-                  <ApprovalPanel
-                    key={run.gate.id}
-                    run={run}
-                    submit={submit}
-                    busy={busy}
-                  />
+                  (user.role === "approver" || (canRun && run.gate.gate === "clarification")) ? (
+                    <ApprovalPanel key={run.gate.id} run={run} submit={submit} busy={busy} />
+                  ) : (
+                    <section className="panel">
+                      <h2>{gateNames[run.gate.gate]}</h2>
+                      <p>{run.gate.gate === "clarification" ? "An analyst or approver" : "An approver"} must complete this step.</p>
+                    </section>
+                  )
                 )}
                 <section className="panel">
                   <div className="section-head">
@@ -876,6 +953,7 @@ function App() {
                     {integrations.pool_season && <p>Player pool · IPL {integrations.pool_season} auction</p>}
                     <p>Brief model · {integrations.llm}</p>
                     <p>Search · {integrations.search}</p>
+                    <p>Vector store · {integrations.vector_store || "local"}</p>
                     <p>Email · {integrations.email}</p>
                   </section>
                 )}
