@@ -30,6 +30,7 @@ from backend.app.graph.workflow import Workflow, checkpoints, default_evidence
 from backend.app.tools.outreach import EmailTool, SMTPEmail, email_address
 from backend.app.tools.scouting import PurseTool, StatsTool
 from backend.app.rag.index import EvidenceIndex
+from backend.app.history.tools import History
 from backend.app.rag.chat import HANDBOOK, Answer, ChatUnavailable, Question, answer_question, knowledge_index
 from backend.app.rag.semantic import embed
 from backend.app.rag.vector import QdrantStore
@@ -92,6 +93,8 @@ class PlayerView(BaseModel):
     stats: list[dict[str, Any]]
 
 
+
+
 def config(run_id: str) -> RunnableConfig:
     return {"configurable": {"thread_id": run_id}}
 
@@ -100,6 +103,7 @@ def create_app(data_dir: Path | None = None, *, require_live: bool = True,
                email: EmailTool | None = None, auth_enabled: bool | None = None) -> FastAPI:
     root = data_dir or Path(os.getenv("VAR_DIR", str(ROOT / "var")))
     auth_enabled = require_live if auth_enabled is None else auth_enabled
+    historical = History(root / "handbook.sqlite")
     accounts = Accounts(account_path(root))
     secure_cookie = os.getenv("AUTH_SECURE_COOKIE", "").lower() == "true"
     live_dir = os.getenv("AUCTION_DATA_DIR")
@@ -198,7 +202,7 @@ def create_app(data_dir: Path | None = None, *, require_live: bool = True,
             except (httpx.HTTPError, KeyError, ValueError, TypeError):
                 logger.warning("IPL Q&A embeddings unavailable; using local hybrid retrieval")
         with checkpoints(root / "checkpoints.sqlite", database_url) as saver:
-            app.state.workflow = Workflow(stats, saver, evidence, purse=purse, email=mail)
+            app.state.workflow = Workflow(stats, saver, evidence, purse=purse, email=mail, history=historical)
             yield
 
     app = FastAPI(title="AuctionForge", version="1.0.0", lifespan=lifespan)

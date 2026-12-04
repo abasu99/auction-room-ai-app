@@ -22,7 +22,7 @@ def budget_agent(team: dict[str, Any], shortlist: list[dict[str, Any]],
         if player["base_price_cr"] > team["purse_cr"]:
             reasons.append("Base price exceeds remaining purse")
         result.append({"player_id": player["player_id"], "eligible": not reasons,
-                       "reasons": reasons, "same_role_count": roles[player["role"]] if roles[None] == 0 else None})
+                       "reasons": reasons, "historical_price": player.get("historical_price"), "same_role_count": roles[player["role"]] if roles[None] == 0 else None})
     return result
 
 
@@ -31,7 +31,7 @@ def bidding_agent(shortlist: list[dict[str, Any]], budget: list[dict[str, Any]],
     eligible = {row["player_id"] for row in budget if row["eligible"]}
     return [
         {"player_id": player["player_id"], "name": player["name"], "rank": rank,
-         "base_price_cr": player["base_price_cr"],
+         "base_price_cr": player["base_price_cr"], "historical_price": player.get("historical_price"),
          "ceiling_cr": round(min(purse, cap, player["base_price_cr"] * 2), 2),
          "reason": "Capped at the lowest of purse, brief cap and twice the listed base price."}
         for rank, player in enumerate(

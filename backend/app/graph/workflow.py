@@ -16,6 +16,7 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import interrupt
 
 from backend.app.agents.auction import bidding_agent, budget_agent, outreach_agent, report_agent
+from backend.app.history.tools import History
 from backend.app.agents.scouting import (
     analyst_agent, brief_agent, discovery_agent, rerank_evidence,
 )
@@ -71,8 +72,9 @@ def checkpoints(path: Path, database_url: str = "") -> Iterator[BaseCheckpointSa
 class Workflow:
     def __init__(self, stats: StatsTool, saver: BaseCheckpointSaver,
                  evidence: EvidenceIndex, purse: PurseTool | None = None,
-                 email: EmailTool | None = None, search: SearchTool | None = None) -> None:
-        self.stats, self.evidence = stats, evidence
+                 email: EmailTool | None = None, search: SearchTool | None = None,
+                 history: History | None = None) -> None:
+        self.stats, self.evidence, self.history = stats, evidence, history
         self.llm = LLM()
         self.purse = purse or PurseTool()
         self.email = email
@@ -125,6 +127,7 @@ class Workflow:
         try:
             profile, usage, fallback = brief_agent(
                 state["brief"], self.llm, strict=state.get("live_data", False),
+                default_budget=self.purse.get(state["team"]).purse_cr,
             )
         except BriefProviderError as exc:
             return {"failure": str(exc), "step": END}
@@ -144,7 +147,7 @@ class Workflow:
     def analyze(self, state: AuctionState) -> dict[str, Any]:
         shortlist = analyst_agent(PlayerProfile.model_validate(state["profile"]),
                                    [Player.model_validate(p) for p in state["longlist"]],
-                                   self.stats, self.evidence)[:6]
+                                   self.stats, self.evidence, self.history)[:6]
         usage, fallback = rerank_evidence(state["brief"], shortlist, self.llm)
         errors = ["Provider rerank unavailable; used local hybrid ranking"] if fallback else []
         try:

@@ -1,4 +1,6 @@
 import json
+import re
+from statistics import mean, pstdev
 from typing import Any
 
 import httpx
@@ -7,10 +9,18 @@ from backend.app.core.llm import LLM
 from backend.app.core.models import Player, PlayerProfile, Usage
 from backend.app.tools.scouting import StatsTool
 from backend.app.rag.index import EvidenceIndex
+from backend.app.history.tools import History
 
 
-def brief_agent(brief: str, llm: LLM, *, strict: bool = False) -> tuple[PlayerProfile, Usage, bool]:
+def brief_agent(brief: str, llm: LLM, *, strict: bool = False, default_budget: float | None = None) -> tuple[PlayerProfile, Usage, bool]:
     profile, usage, fallback = llm.profile(brief, strict=strict)
+    window = re.search(r"(?:last|past|across) (?:the )?(two|three|four|five|[2-9]) seasons?", brief.lower())
+    if window or any(word in brief.lower() for word in ("consistent", "multi-season", "over time")):
+        counts = {"two": 2, "three": 3, "four": 4, "five": 5}
+        raw = window[1] if window else "three"
+        profile.history_seasons = counts[raw] if raw in counts else int(raw)
+        if profile.budget_cap_cr is None and default_budget:
+            profile.budget_cap_cr = default_budget
     missing = [label for value, label in (
         (profile.role, "role"), (profile.phase, "phase"),
         (profile.budget_cap_cr, "maximum bid in crore"),
@@ -25,10 +35,37 @@ def discovery_agent(profile: PlayerProfile, stats: StatsTool) -> list[Player]:
 
 
 def analyst_agent(profile: PlayerProfile, players: list[Player],
-                  stats: StatsTool, evidence: EvidenceIndex | None = None) -> list[dict[str, Any]]:
+                  stats: StatsTool, evidence: EvidenceIndex | None = None,
+                  history: History | None = None) -> list[dict[str, Any]]:
     ranked: list[dict[str, Any]] = []
     for player in players:
         discipline = "bowling" if profile.role == "bowler" or profile.bowling_style else "batting"
+        historical = history.get_player_history(player.player_id) if history else {}
+        sales = [sale for sale in historical.get("auctions", []) if sale["result"] == "sold"]
+        latest_sale = sales[-1] if sales else None
+        prior_price = {"sale": latest_sale, "performance_since": [
+            entry for entry in historical["seasons"] if entry["season"] >= latest_sale["season"]
+        ]} if latest_sale else None
+        if profile.history_seasons:
+            years = history.years[-profile.history_seasons:] if history else ()
+            samples = [item for item in historical.get("phases", []) if item["season"] in years
+                       and item["discipline"] == discipline and item["phase"] == profile.phase
+                       and item["split"] == "all" and item["meets_minimum"] and item["rate"] is not None]
+            if len(samples) < 2:
+                continue
+            rates = [float(item["rate"]) for item in samples]
+            quality = 12 - mean(rates) if discipline == "bowling" else (mean(rates) - 100) / 10
+            score = (quality - pstdev(rates) / (1 if discipline == "bowling" else 10)) * mean(
+                item["confidence"] for item in samples
+            ) * len(samples) / len(years)
+            unit = "economy (runs per over)" if discipline == "bowling" else "strike rate"
+            ranked.append({**player.model_dump(), "score": round(score, 4), "stats": samples,
+                           "evidence": [], "historical_price": prior_price,
+                           "evidence_note": "Season statistics",
+                           "claims": [{"text": f"{item['season']} {profile.phase} {unit}: "
+                                               f"{item['rate']} across {item['balls']} balls",
+                                       "citation": item["id"]} for item in samples]})
+            continue
         rows = stats.stats(player.player_id)
         row = next((item for item in rows if item["phase"] == profile.phase
                     and item["discipline"] == discipline and item["matchup"] == "all"), None)
@@ -45,7 +82,7 @@ def analyst_agent(profile: PlayerProfile, players: list[Player],
         ) if evidence else []
         supporting = [chunk for chunk in supporting if chunk["source"] == row["id"]]
         ranked.append({
-            **player.model_dump(), "score": round(score, 4), "stats": rows, "evidence": supporting,
+            **player.model_dump(), "score": round(score, 4), "stats": rows, "historical_price": prior_price, "evidence": supporting,
             "evidence_note": "" if supporting else "no supporting evidence found",
             "claims": [{"text": f"{metric} {unit} in the {profile.phase} across "
                                 f"{row['balls']} balls", "citation": row["id"]}],

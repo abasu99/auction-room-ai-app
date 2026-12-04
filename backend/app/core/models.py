@@ -13,6 +13,7 @@ class PlayerProfile(BaseModel):
     overseas: bool | None = None
     bowling_style: Literal["pace", "spin"] | None = None
     batting_hand: Literal["left", "right"] | None = None
+    history_seasons: int | None = Field(default=None, ge=2, le=10)
     clarification: str | None = None
 
 
