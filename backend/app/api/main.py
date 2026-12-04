@@ -30,6 +30,8 @@ from backend.app.graph.workflow import Workflow, checkpoints, default_evidence
 from backend.app.tools.outreach import EmailTool, SMTPEmail, email_address
 from backend.app.tools.scouting import PurseTool, StatsTool
 from backend.app.rag.index import EvidenceIndex
+from backend.app.history.build import BUNDLED_ARCHIVE, build_history
+from backend.app.history.documents import venue_id
 from backend.app.history.tools import History
 from backend.app.rag.chat import HANDBOOK, Answer, ChatUnavailable, Question, answer_question, knowledge_index
 from backend.app.rag.semantic import embed
@@ -107,7 +109,7 @@ def create_app(data_dir: Path | None = None, *, require_live: bool = True,
     accounts = Accounts(account_path(root))
     secure_cookie = os.getenv("AUTH_SECURE_COOKIE", "").lower() == "true"
     live_dir = os.getenv("AUCTION_DATA_DIR")
-    dataset = Path(live_dir) if live_dir else None
+    dataset = Path(live_dir) if live_dir and (require_live or data_dir is not None) else None
     if dataset:
         root = root / "live"
     registry = root / "runs.sqlite"
@@ -171,6 +173,9 @@ def create_app(data_dir: Path | None = None, *, require_live: bool = True,
         with connect(registry) as db:
             db.execute("CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, team TEXT, "
                        "brief TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
+        if data_dir is None:
+            source = dataset / "ipl_json.zip" if dataset else BUNDLED_ARCHIVE
+            await asyncio.to_thread(build_history, historical.path, source)
         database_url = os.getenv("DATABASE_URL", "")
         chat_index = knowledge_index()
         vector_url = os.getenv("QDRANT_URL", "").strip()
@@ -301,7 +306,7 @@ def create_app(data_dir: Path | None = None, *, require_live: bool = True,
     @app.get("/auth/session")
     def session(request: Request, response: Response) -> SessionView:
         response.headers["Cache-Control"] = "no-store"
-        return SessionView(user=request.state.user if auth_enabled else User(username="test", role="approver"))
+        return SessionView(user=request.state.user if auth_enabled else User(username="offline-demo", role="approver"))
 
     @app.post("/auth/login")
     def login(payload: LoginInput, request: Request, response: Response) -> SessionView:
@@ -345,6 +350,67 @@ def create_app(data_dir: Path | None = None, *, require_live: bool = True,
     @app.get("/health")
     def health() -> dict[str, str]:
         return {"status": "setup_required" if app.state.setup_issues else "ok"}
+
+    @app.get("/seasons")
+    def list_seasons() -> dict[str, Any]:
+        return {
+            "seasons": historical.rows("SELECT season,COUNT(*) matches FROM matches GROUP BY season ORDER BY season DESC"),
+            "teams": historical.rows("SELECT id,name,season FROM teams ORDER BY name"),
+            "venues": [{**row, "id": venue_id(row["venue"])} for row in historical.rows(
+                "SELECT DISTINCT venue,season FROM venue_stats WHERE venue IS NOT NULL ORDER BY venue"
+            )],
+        }
+
+    @app.get("/seasons/{year}")
+    def season_summary(year: int) -> dict[str, Any]:
+        result = historical.get_season_summary(year)
+        if not result["matches"]:
+            raise HTTPException(404, "Season unavailable")
+        return result
+
+    @app.get("/teams/{team}/seasons/{year}")
+    def team_season(team: str, year: int) -> dict[str, Any]:
+        team = team.upper()
+        rows = historical.rows("SELECT * FROM standings WHERE team=? AND season=?", team, year)
+        if not rows:
+            raise HTTPException(404, "Team season unavailable")
+        squad = historical.rows("""SELECT p.*,count(DISTINCT s.match_id) appearances
+            FROM squads s JOIN players p ON p.id=s.player_id AND p.season=s.season
+            WHERE s.team=? AND s.season=? GROUP BY p.id ORDER BY appearances DESC,p.name""", team, year)
+        return {"standings": rows[0], "squad": squad,
+                "matchups": historical.rows("""SELECT * FROM head_to_head WHERE season=?
+                    AND (team_a=? OR team_b=?) ORDER BY matches DESC""", year, team, team)}
+
+    @app.get("/players/{player_id}/history")
+    def player_history(player_id: str) -> dict[str, Any]:
+        result = historical.get_player_history(player_id)
+        if not result["seasons"]:
+            raise HTTPException(404, "Player history unavailable")
+        return {**result, "matchups": historical.get_matchups(player_id)}
+
+    @app.get("/venues/{venue}")
+    def venue_history(venue: str) -> list[dict[str, Any]]:
+        rows = historical.get_venue_profile(venue)
+        if not rows:
+            raise HTTPException(404, "Venue unavailable")
+        return rows
+
+    @app.get("/matches/{match_id}/deliveries")
+    def match_deliveries(match_id: str) -> list[dict[str, Any]]:
+        return historical.rows("""SELECT * FROM deliveries WHERE match_id=?
+                               ORDER BY innings,over_no,ball""", match_id)
+
+    @app.get("/handbook/search")
+    def handbook_search(q: str, season: int | None = None, team: str | None = None,
+                        player_id: str | None = None, doc_type: str | None = None,
+                        recent: bool = False) -> list[dict[str, Any]]:
+        if app.state.setup_issues:
+            raise HTTPException(503, "Complete setup before using the handbook")
+        if not 1 <= len(q.strip()) <= 1000:
+            raise HTTPException(422, "Enter a search query between 1 and 1000 characters")
+        index: EvidenceIndex = app.state.chat_index
+        return index.retrieve(q, player_id=player_id, season=season, team=team.upper() if team else None,
+                              doc_type=doc_type, recent=recent, limit=8)
 
     @app.get("/knowledge/ipl-handbook.pdf", response_class=FileResponse)
     def ipl_handbook() -> FileResponse:
@@ -491,4 +557,4 @@ def create_app(data_dir: Path | None = None, *, require_live: bool = True,
     return app
 
 
-app = create_app()
+app = create_app(require_live=os.getenv("LLM_PROVIDER", "fake").lower() != "fake")

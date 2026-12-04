@@ -264,6 +264,126 @@ function IplChat() {
   );
 }
 
+type HandbookRow = Record<string, Scalar>;
+type HandbookCatalog = {
+  seasons: {season: number; matches: number}[];
+  teams: {id: string; name: string; season: number}[];
+  venues: {id: string; venue: string; season: number}[];
+};
+type HandbookHit = {id: string; title: string; text: string; page: number};
+
+function HandbookTable({rows, columns}: {rows: HandbookRow[]; columns: string[]}) {
+  if (!rows.length) return <p>No records available.</p>;
+  return <div className="overflow-x-auto"><table className="w-full text-left">
+    <thead><tr>{columns.map(column => <th className="p-2" key={column}>{column.replaceAll("_", " ")}</th>)}</tr></thead>
+    <tbody>{rows.map((row, index) => <tr key={index}>{columns.map(column =>
+      <td className="p-2" key={column}>{row[column] == null ? "Unavailable" : String(row[column])}</td>
+    )}</tr>)}</tbody>
+  </table></div>;
+}
+
+function HandbookExplorer() {
+  const [catalog, setCatalog] = useState<HandbookCatalog>();
+  const [year, setYear] = useState<number>();
+  const [team, setTeam] = useState("");
+  const [venue, setVenue] = useState("");
+  const [player, setPlayer] = useState("");
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<HandbookHit[]>([]);
+  const [standings, setStandings] = useState<HandbookRow[]>([]);
+  const [squad, setSquad] = useState<HandbookRow[]>([]);
+  const [venueStats, setVenueStats] = useState<HandbookRow[]>([]);
+  const [performance, setPerformance] = useState<HandbookRow[]>([]);
+  const [error, setError] = useState("");
+  const fail = (e: Error) => setError(e.message);
+
+  useEffect(() => { request<HandbookCatalog>("/seasons").then(data => {
+    setCatalog(data);
+    setYear(data.seasons[0]?.season);
+  }).catch(fail); }, []);
+  useEffect(() => {
+    let active = true;
+    setStandings([]);
+    setSquad([]);
+    if (year) {
+      request<{standings: HandbookRow[]}>(`/seasons/${year}`).then(data => {
+        if (active) setStandings(data.standings);
+      }).catch(e => { if (active) fail(e); });
+      if (team) request<{squad: HandbookRow[]}>(`/teams/${team}/seasons/${year}`).then(data => {
+        if (active) setSquad(data.squad);
+      }).catch(e => { if (active) fail(e); });
+    }
+    return () => { active = false; };
+  }, [year, team]);
+  useEffect(() => {
+    let active = true;
+    setVenueStats([]);
+    if (venue) request<HandbookRow[]>(`/venues/${venue}`).then(data => {
+      if (active) setVenueStats(data);
+    }).catch(e => { if (active) fail(e); });
+    return () => { active = false; };
+  }, [venue]);
+  useEffect(() => {
+    let active = true;
+    setPerformance([]);
+    if (player) request<{seasons: HandbookRow[]}>(`/players/${player}/history`).then(data => {
+      if (active) setPerformance(data.seasons);
+    }).catch(e => { if (active) fail(e); });
+    return () => { active = false; };
+  }, [player]);
+
+  return <section className="panel">
+    <h1>IPL Handbook</h1>
+    <p><a href="/api/knowledge/ipl-handbook.pdf" target="_blank" rel="noreferrer">Open handbook PDF</a></p>
+    {error && <p role="alert" className="error">{error}</p>}
+    <div className="flex flex-wrap gap-4 my-4">
+      <label>Season <select value={year ?? ""} onChange={e => {
+        setYear(Number(e.target.value)); setTeam(""); setVenue(""); setPlayer(""); setHits([]);
+      }}>{catalog?.seasons.map(row => <option key={row.season}>{row.season}</option>)}</select></label>
+      <label>Team <select value={team} onChange={e => { setTeam(e.target.value); setPlayer(""); }}>
+        <option value="">Select team</option>
+        {catalog?.teams.filter(row => row.season === year).map(row =>
+          <option key={row.id} value={row.id}>{row.name}</option>)}
+      </select></label>
+      <label>Venue <select value={venue} onChange={e => setVenue(e.target.value)}>
+        <option value="">Select venue</option>
+        {catalog?.venues.filter(row => row.season === year).map(row =>
+          <option key={row.id} value={row.id}>{row.venue}</option>)}
+      </select></label>
+      {!!squad.length && <label>Player <select value={player} onChange={e => setPlayer(e.target.value)}>
+        <option value="">Select squad member</option>
+        {squad.map(row => <option key={String(row.id)} value={String(row.id)}>{row.name}</option>)}
+      </select></label>}
+    </div>
+    <form className="flex gap-2 my-4" onSubmit={e => {
+      e.preventDefault(); setError("");
+      const params = new URLSearchParams({q: query, recent: "true"});
+      if (year) params.set("season", String(year));
+      request<HandbookHit[]>(`/handbook/search?${params}`).then(setHits).catch(fail);
+    }}>
+      <input aria-label="Search handbook" value={query} onChange={e => setQuery(e.target.value)} required />
+      <button className="secondary" type="submit">Search handbook</button>
+    </form>
+    {hits.map(hit => <article key={hit.id} className="my-4">
+      <a href={`/api/knowledge/ipl-handbook.pdf#page=${hit.page}`} target="_blank" rel="noreferrer">{hit.title} · Page {hit.page}</a>
+      <p>{hit.text}</p>
+    </article>)}
+    <h2>Standings</h2>
+    <HandbookTable rows={standings} columns={["team", "played", "won", "lost", "no_result", "points", "net_run_rate"]} />
+    {!!squad.length && <><h2>Match squads</h2><HandbookTable rows={squad} columns={["name", "appearances", "role", "country"]} /></>}
+    {!!performance.length && <><h2>Player history</h2>
+      <ResponsiveContainer width="100%" height={230}>
+        <BarChart data={performance}><CartesianGrid /><XAxis dataKey="season" /><YAxis /><Tooltip />
+          <Bar dataKey="runs" fill="#118064" />
+        </BarChart>
+      </ResponsiveContainer>
+      <HandbookTable rows={performance} columns={["season", "matches", "runs", "batting_strike_rate", "wickets", "economy"]} />
+    </>}
+    {!!venueStats.length && <><h2>Venue across seasons</h2><HandbookTable rows={venueStats}
+      columns={["season", "delivery_matches", "first_innings_avg", "second_innings_avg", "chasing_win_pct", "boundary_pct", "pace_economy", "spin_economy"]} /></>}
+  </section>;
+}
+
 function PlayerCard({
   player,
   rank,
@@ -275,8 +395,9 @@ function PlayerCard({
   bowling: boolean;
   source: (data: Stat | Chunk) => void;
 }) {
-  const metric = bowling ? "economy" : "strike_rate";
-  const stats = ["powerplay", "middle", "death"].flatMap((phase) =>
+  const historical = player.stats.some(row => typeof row.season === "number");
+  const metric = historical ? "rate" : bowling ? "economy" : "strike_rate";
+  const stats = historical ? player.stats : ["powerplay", "middle", "death"].flatMap((phase) =>
     player.stats.filter(
       (row) =>
         row.phase === phase &&
@@ -305,7 +426,7 @@ function PlayerCard({
           <BarChart data={stats} margin={{ left: -27, right: 8, top: 10 }}>
             <CartesianGrid vertical={false} stroke="#263044" />
             <XAxis
-              dataKey="phase"
+              dataKey={historical ? "season" : "phase"}
               tick={{ fill: "#a6b1c6", fontSize: 10 }}
               axisLine={false}
               tickLine={false}
@@ -593,7 +714,7 @@ function Workspace({user, signOut, sessionError}: {
 }) {
   const canRun = user.role !== "viewer";
   const [integrations, setIntegrations] = useState<Integrations>();
-  const [page, setPage] = useState<"workspace" | "history" | "chat">("workspace");
+  const [page, setPage] = useState<"workspace" | "history" | "chat" | "handbook">("workspace");
   const [brief, setBrief] = useState(briefs[0][1]);
   const [team, setTeam] = useState("CSK");
   const [teamData, setTeamData] = useState<Team>();
@@ -728,6 +849,9 @@ function Workspace({user, signOut, sessionError}: {
           >
             <History size={16} /> Run history
           </button>
+          <button className={page === "handbook" ? "active" : ""} onClick={() => setPage("handbook")}>
+            <ClipboardList size={16} /> Handbook
+          </button>
         </nav>
         <div className="workspace-account">
           <span>{user.username} · {user.role}</span>
@@ -750,6 +874,8 @@ function Workspace({user, signOut, sessionError}: {
           </section>
         ) : page === "chat" ? (
           <IplChat />
+        ) : page === "handbook" ? (
+          <HandbookExplorer />
         ) : page === "history" ? (
           <section className="panel history">
             <h1>Run history</h1>

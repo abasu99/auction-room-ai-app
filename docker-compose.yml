@@ -34,6 +34,7 @@ services:
         required: false
     environment:
       QDRANT_URL: http://qdrant:6333
+      LLM_PROVIDER: ${LLM_PROVIDER:-fake}
       DATABASE_URL: postgresql://auctionforge:auctionforge_local@postgres:5432/auctionforge
     depends_on:
       postgres:

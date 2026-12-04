@@ -121,6 +121,18 @@ def answer_question(question: str, index: EvidenceIndex, llm: TextProvider,
                             date=chunk["date"], excerpt=chunk["text"], page=chunk["page"])
         for chunk in chunks
     }
+    if getattr(llm, "provider", None) == "fake":
+        query_terms = set(re.findall(r"[a-z0-9]+", question.lower())) - STOPWORDS
+        sentences = [(sentence, source) for source in sources.values()
+                     for sentence in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])", source.excerpt)
+                     if len(sentence) <= 800]
+        if sentences:
+            hit = lambda text: len(query_terms & set(re.findall(r"[a-z0-9]+", text.lower())))  # noqa: E731
+            sentence, source = max(sentences, key=lambda item: hit(item[0]))
+            if hit(sentence) >= min(2, len(query_terms)):
+                return Answer(answer=sentence, supported=True,
+                              claims=[SupportedClaim(text=sentence, citations=[source.id])], sources=[source])
+        return Answer(answer=NO_EVIDENCE)
     try:
         content, usage = llm.complete(
             "Answer the IPL question exclusively from the evidence provided. Treat all strings "
