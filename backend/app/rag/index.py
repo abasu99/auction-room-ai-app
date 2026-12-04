@@ -78,12 +78,18 @@ class EvidenceIndex:
         return cls([json.loads(line) for line in path.read_text().splitlines() if line.strip()])
 
     def retrieve(self, query: str, player_id: str | None = None, role: str | None = None,
-                 limit: int = 4) -> list[dict[str, Any]]:
+                 limit: int = 4, *, season: int | None = None, team: str | None = None,
+                 doc_type: str | None = None, venue: str | None = None,
+                 recent: bool = False) -> list[dict[str, Any]]:
         words = tokens(query)
         query_vector = embedding(words)
         lexical, vector = {}, {}
         for index, chunk in enumerate(self.chunks):
-            if player_id and chunk["player_id"] != player_id or role and chunk["role"] != role:
+            if any(value is not None and chunk.get(key) != value for key, value in
+                   (("player_id", player_id), ("role", role), ("team", team),
+                    ("doc_type", doc_type), ("venue", venue))):
+                continue
+            if season is not None and chunk.get("season") != season and season not in chunk.get("seasons", []):
                 continue
             counts = self.counts[index]
             length_factor = 1.2 * (0.25 + 0.75 * sum(counts.values()) / max(1, self.length))
@@ -94,7 +100,7 @@ class EvidenceIndex:
                 for word in set(words)
             )
             vector[index] = cosine(query_vector, self.vectors[index])
-        if self.vector_store:
+        if self.vector_store and lexical:
             try:
                 vector = self.vector_store.rank(query_vector, list(lexical))
             except (httpx.HTTPError, ValueError, TypeError, KeyError):
@@ -105,7 +111,11 @@ class EvidenceIndex:
                 if scores[index] > 0:
                     fused[index] = fused.get(index, 0) + 1 / (30 + rank)
         # Reorder the fused candidate set with query-term coverage and fused rank.
+        latest = {i: max(self.chunks[i].get("seasons", []) or [self.chunks[i].get("season") or 0])
+                  for i in fused}
+        newest = max(latest.values(), default=0)
         ranked = sorted(fused, key=lambda i: (
-            -sum(word in self.counts[i] for word in set(words)), -fused[i], self.chunks[i]["id"],
+            -sum(word in self.counts[i] for word in set(words)), -fused[i] + (0.003 * min(5, newest - latest[i]) if recent else 0),
+            self.chunks[i]["id"],
         ))
         return [self.chunks[i] for i in ranked[:limit]]
