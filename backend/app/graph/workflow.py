@@ -78,7 +78,7 @@ class Workflow:
         self.llm = LLM()
         self.purse = purse or PurseTool()
         self.email = email
-        self.search = search if search is not None else configured_search()
+        self.search = search if search is not None else configured_search() if self.llm.provider != "fake" else None
         graph = StateGraph(AuctionState)
         graph.add_node("supervisor", self.supervisor)
         nodes = {

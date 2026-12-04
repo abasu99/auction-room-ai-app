@@ -57,3 +57,27 @@ def test_hand_checked_season_and_phase_metrics(tmp_path: Path) -> None:
         assert tuple(db.execute("SELECT points,net_run_rate FROM standings WHERE team='CSK'").fetchone()) == (2, 0)
         assert db.execute("SELECT count(*) FROM matchups").fetchone()[0] == 0
         assert db.execute("SELECT team_a_wins FROM head_to_head").fetchone()[0] == 1
+
+
+def test_history_api_and_citation_filters(tmp_path: Path, monkeypatch) -> None:
+    from fastapi.testclient import TestClient
+
+    from backend.app.api.main import create_app
+    from backend.app.history.derive import derive
+
+    monkeypatch.setenv("HANDBOOK_SEASONS", "2024")
+    monkeypatch.delenv("AUCTION_DATA_DIR", raising=False)
+    history = tmp_path / "handbook.sqlite"
+    ingest_history(history, ROOT / "data/sample/1426312.json")
+    derive(history)
+    with TestClient(create_app(tmp_path, require_live=False)) as client:
+        assert client.get("/seasons").json()["seasons"] == [{"season": 2024, "matches": 1}]
+        assert client.get("/seasons/2022").status_code == 404
+        assert client.get("/matches/1426312/deliveries").json()[0]["ball"] == 1
+        result = client.get("/handbook/search", params={
+            "q": "points standings", "season": 2024, "doc_type": "season", "recent": "true",
+        })
+        assert result.status_code == 200
+        assert result.json()
+        assert {r["document_id"] for r in result.json()} == {"season-2024"}
+        assert all(r["page"] >= 6 and r["source_url"].startswith("https://") for r in result.json())

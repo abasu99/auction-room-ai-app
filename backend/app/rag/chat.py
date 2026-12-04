@@ -78,7 +78,16 @@ def retrieve_question(index: EvidenceIndex, question: str, limit: int = 5) -> li
     aliases = {"budget": "purse", "spend": "purse", "foreign": "overseas",
                "vacancies": "places", "cricketers": "players", "bidding": "auction"}
     expanded = [*words, *(aliases[word] for word in words if word in aliases)]
-    return index.retrieve(" ".join(expanded), limit=limit) if words else []
+    if not words:
+        return []
+    normalized = " ".join(expanded)
+    years = {int(word) for word in words if re.fullmatch(r"20[0-9]{2}", word)}
+    table_intent = {"standings", "table", "nrr"} & set(words)
+    if table_intent and len(years) == 1 and not {"squad", "squads"}.intersection(words):
+        seasonal = index.retrieve(normalized, doc_type="season", season=next(iter(years)), limit=limit)
+        if seasonal:
+            return seasonal
+    return index.retrieve(normalized, limit=limit)
 
 
 def answer_question(question: str, index: EvidenceIndex, llm: TextProvider,
@@ -126,8 +135,10 @@ def answer_question(question: str, index: EvidenceIndex, llm: TextProvider,
         sentences = [(sentence, source) for source in sources.values()
                      for sentence in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])", source.excerpt)
                      if len(sentence) <= 800]
-        if sentences:
-            hit = lambda text: len(query_terms & set(re.findall(r"[a-z0-9]+", text.lower())))  # noqa: E731
+        def hit(text: str) -> int:
+            return len(query_terms & set(re.findall(r"[a-z0-9]+", text.lower())))
+
+        if query_terms and sentences:
             sentence, source = max(sentences, key=lambda item: hit(item[0]))
             if hit(sentence) >= min(2, len(query_terms)):
                 return Answer(answer=sentence, supported=True,

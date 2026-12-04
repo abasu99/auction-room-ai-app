@@ -29,14 +29,15 @@ typecheck:
 eval:
 	LLM_PROVIDER=fake $(PYTHON) -m eval.run
 	$(PYTHON) -m eval.chat_retrieval
+	LLM_PROVIDER=fake $(PYTHON) -m eval.history
 
 
 .PHONY: history validate-data
-CRICSHEET_ARCHIVE ?= data/live/ipl_json.zip
+CRICSHEET_ARCHIVE ?= data/history/ipl-2022-2026.zip
 history:
-	$(PYTHON) -m scripts.ingest_cricsheet $(CRICSHEET_ARCHIVE) --history
+	$(PYTHON) -m scripts.ingest_cricsheet "$(CRICSHEET_ARCHIVE)" --history
 
-validate-data:
+validate-data: history
 	$(PYTHON) -m scripts.validate_history
 
 
