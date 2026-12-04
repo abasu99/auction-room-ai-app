@@ -1,0 +1,4 @@
+id,date,venue,city,home,away,toss_winner,toss_decision,scheduled_overs,source,source_url,retrieved_at,season,synthetic
+ipl-2024-63,2024-05-13,Narendra Modi Stadium,Ahmedabad,GT,KKR,,,,IPL,https://www.iplt20.com/news/article/tata-ipl-2024-match-63-gt-vs-kkr-match-report,2026-12-04,2024,0
+ipl-2024-66,2024-05-16,Rajiv Gandhi International Stadium,Hyderabad,SRH,GT,,,,IPL,https://www.iplt20.com/news/article/tata-ipl-2024-match-66-srh-vs-gt-match-report,2026-12-04,2024,0
+ipl-2024-70,2024-05-19,Barsapara Cricket Stadium,Guwahati,RR,KKR,KKR,field,7,IPL,https://www.iplt20.com/news/article/tata-ipl-2024-match-70-rr-vs-kkr-match-report,2026-12-04,2024,0

@@ -96,7 +96,7 @@ def ingest_history(path: Path, source: Path, years: tuple[int, ...] | None = Non
             if season not in selected:
                 continue
             counts[season] += 1
-            revision = hashlib.sha256(json.dumps(match, sort_keys=True).encode()).hexdigest()
+            revision = hashlib.sha256(("v2:" + json.dumps(match, sort_keys=True)).encode()).hexdigest()
             existing = db.execute("SELECT revision FROM matches WHERE id=?", (match_id,)).fetchone()
             if existing and existing[0] == revision:
                 continue
@@ -122,7 +122,7 @@ def insert_match(db: Any, match_id: str, match: dict[str, Any], season: int,
         db.execute(f"DELETE FROM {table} WHERE match_id=?", (match_id,))
     db.execute("INSERT OR REPLACE INTO matches VALUES (" + ",".join("?" * 23) + ")", (
         match_id, info["dates"][0], info.get("venue"), info.get("city"), *map(code, teams),
-        code(info["toss"]["winner"]), info["toss"]["decision"], code(outcome.get("winner")),
+        code(info["toss"]["winner"]), info["toss"]["decision"], code(outcome.get("winner") or outcome.get("eliminator")),
         outcome.get("result", "win" if outcome.get("winner") else "unknown"),
         json.dumps(outcome.get("by")), json.dumps([registry.get(n) for n in info.get("player_of_match", [])]),
         info.get("event", {}).get("stage", "League"), json.dumps(info.get("officials", {})),
