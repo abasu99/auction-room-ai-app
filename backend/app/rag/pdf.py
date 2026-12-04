@@ -1,5 +1,6 @@
 """Extract citable sections from AuctionForge's text-searchable handbook."""
 
+import json
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,8 @@ from pypdf import PdfReader
 def handbook_pages(path: Path) -> list[dict[str, Any]]:
     documents: list[dict[str, Any]] = []
     reader = PdfReader(path)
+    subject = reader.metadata.subject if reader.metadata else None
+    metadata = json.loads(subject) if subject and subject.startswith("[") else []
     for page_number, page in enumerate(reader.pages, 1):
         if page_number == 1:  # The cover contains navigation and no answer passages.
             continue
@@ -48,9 +51,14 @@ def handbook_pages(path: Path) -> list[dict[str, Any]]:
         if headings or body or not sections or len(links) != len(sections):
             raise ValueError(f"Handbook sections and source links differ on page {page_number}")
         for number, ((title, body_text, published), source) in enumerate(zip(sections, links, strict=True), 1):
+            fields = metadata[len(documents)] if len(documents) < len(metadata) else {}
+            if fields and fields.get("source_url") != source:
+                raise ValueError(f"Handbook embedded provenance differs on page {page_number}")
             documents.append({
+                **fields,
                 "id": f"handbook-p{page_number}-s{number}",
-                "title": title, "source": source, "date": published,
+                "document_id": fields.get("id"),
+                "title": title, "source": source, "source_name": fields.get("source"), "date": published,
                 "page": page_number, "synthetic": False, "text": body_text,
             })
     if not documents:

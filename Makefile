@@ -38,3 +38,8 @@ history:
 
 validate-data:
 	$(PYTHON) -m scripts.validate_history
+
+
+.PHONY: handbook
+handbook: history
+	$(PYTHON) -m scripts.build_ipl_handbook --expanded
