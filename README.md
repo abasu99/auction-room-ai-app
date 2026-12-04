@@ -5,7 +5,7 @@ deliveries. Review the shortlist, approve bid ceilings and send approved
 outreach through your email provider. LangGraph checkpoints approvals in
 Postgres with Compose and SQLite with local development.
 
-## Configure and launch
+## Configure and launch with live integrations
 
 ```sh
 cp -n .env.example .env
@@ -120,30 +120,89 @@ Scouting and outreach become available after setup.
 See [architecture](docs/architecture.md) and the [operator walkthrough](docs/demo-script.md).
 
 
-## IPL Q&A
+## IPL Handbook and Q&A
 
-Open **IPL Q&A** in the app navigation. The application extracts the text
-and official publication links from the [IPL Handbook PDF](data/knowledge/ipl-handbook.pdf)
-at startup. The handbook covers the 2027 auction and franchise announcements,
-the 2025–27 player regulations, and selected 2026 material. Citations show
-the retrieved passage, its PDF page, and the original IPL publication.
+Open **Handbook** to browse standings, recorded match squads, player history
+and venue profiles. The season catalog covers 2022–2026. **IPL Q&A** retrieves
+from the [IPL Handbook PDF](data/knowledge/ipl-handbook.pdf). Citations open the
+passage and its PDF page. The original 2026/27 auction and rules chapters are
+included. The PDF summarizes the dataset. Raw deliveries and complete metric
+rows are in SQLite and available through the API.
 
-To update the handbook, edit the attributed summaries in
-[`data/knowledge/ipl.jsonl`](data/knowledge/ipl.jsonl) and generate the PDF:
+### Offline launch
 
 ```sh
-.venv/bin/python -m scripts.build_ipl_handbook
+LLM_PROVIDER=fake docker compose up --build -d --wait
+```
+
+Open [AuctionForge](http://localhost:5173). The loopback demo enters as
+`offline-demo` with approver access. It uses real historical matches and the
+labelled sample auction pool and purse. It requires no model, search or email
+credentials. The first image build requires access to dependency registries
+or a populated build cache. After building, the services and historical data
+run locally. Live provider mode uses the configured verified inputs and RBAC.
+
+Try **Most consistent death-overs seamer across the last 3 seasons** in the war
+room. Rankings use phase rates with at least 24 balls in at least two seasons,
+account for variation and confidence, and show the underlying season records.
+A named venue or opponent can add a historical split when it meets the same
+minimum sample.
+A historical brief without a bid cap uses the selected franchise's purse.
+Known historical sales and subsequent season performance are returned in the
+bid and budget payloads. Bid ceilings still follow the existing purse and
+reserve-price policy.
+
+### Reproduce and validate the data
+
+```sh
+make setup
+make handbook
+make validate-data
+make lint typecheck test eval
+```
+
+The build uses the bundled Cricsheet archive slice by default. To refresh
+from the upstream IPL JSON archive or select a different year range:
+
+```sh
+.venv/bin/python -m scripts.download_cricsheet data/live/ipl_json.zip
+HANDBOOK_SEASONS=2022-2026 make handbook validate-data CRICSHEET_ARCHIVE=data/live/ipl_json.zip
 docker compose up --build -d --wait
 ```
 
-The JSONL is an editorial input to the PDF builder. The Docker image ships the
-PDF as its Q&A corpus. At runtime, the app chunks the extracted PDF text,
-combines local hybrid retrieval with OpenAI semantic embeddings when an OpenAI
-key is available, and validates cited IDs and excerpts before returning claims.
-`make eval` includes the PDF retrieval benchmark. Questions are independent
-and the transcript lasts while the Q&A panel is open.
-# auction-room-ai-app
+Set `HANDBOOK_SEASONS` to an inclusive range or comma-separated list. With
+no override, the app uses a five-season window and advances it in July.
+When changing that setting, pass it to both the build and API and use an
+archive containing those seasons. Set `HANDBOOK_ARCHIVE=/inputs/live/ipl_json.zip`
+in Compose's `.env` to use the downloaded archive in offline mode, or use the
+local filesystem path for a non-container API. Rebuild the PDF and API image
+together.
+Historical data is in the separate `var/handbook.sqlite` database. Startups
+apply idempotent SQL and refresh the derived tables. No migration of LangGraph
+checkpoints or the auction database is required. Use a new historical
+database path if you need to rebuild without any retained inputs.
 
+Cricsheet supplies regular-season and playoff match records, deliveries,
+registry identities and recorded match squads. The bundled ZIP is a
+2022–2026 slice of the IPL download, attributed to Cricsheet under the
+Open Data Commons Attribution License 1.0. SQLite computes the season and
+phase stats, standings, venue averages and matchup tables from those records.
+Official IPL sources supply the three 2024 washouts, verified award and
+auction entries, published squad metadata where available, and the 2026
+reference standings. See the coverage, supplementary CSV schemas and known
+gaps. [Cricsheet downloads](https://cricsheet.org/downloads/) ·
+[JSON format](https://cricsheet.org/format/json/) ·
+[Cricsheet licensing](https://cricsheet.org/licensing/) ·
+[Data coverage and gaps](docs/DATA_GAPS.md)
+
+### Evaluation
+
+The historical retrieval benchmark compares the original eight PDF sections
+with the expanded handbook. The report includes Hit@3, MRR@5 and eleven
+historical briefs checked against the underlying database. The original
+scouting benchmark tests 16 briefs and 24 labelled retrieval queries.
+[Historical evaluation](eval/HISTORY_REPORT.md) ·
+[Scouting evaluation](eval/REPORT.md)
 
 ### Vector storage
 

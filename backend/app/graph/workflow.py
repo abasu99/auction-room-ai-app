@@ -147,7 +147,7 @@ class Workflow:
     def analyze(self, state: AuctionState) -> dict[str, Any]:
         shortlist = analyst_agent(PlayerProfile.model_validate(state["profile"]),
                                    [Player.model_validate(p) for p in state["longlist"]],
-                                   self.stats, self.evidence, self.history)[:6]
+                                   self.stats, self.evidence, self.history, state["brief"])[:6]
         usage, fallback = rerank_evidence(state["brief"], shortlist, self.llm)
         errors = ["Provider rerank unavailable; used local hybrid ranking"] if fallback else []
         try:

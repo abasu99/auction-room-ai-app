@@ -64,11 +64,22 @@ def build_documents(path: Path, years: tuple[int, ...]) -> list[dict[str, Any]]:
                         entry = next((player for player in players if player["player_id"] == row["player_id"]), None)
                         if entry:
                             headline += f" {entry['name']} led with {entry[metric]} {metric}."
+            additional_sources = [dict(item) for item in db.execute("""
+                SELECT DISTINCT source,source_url,retrieved_at FROM matches
+                WHERE season=? AND source<>'Cricsheet' ORDER BY source_url""", (season,))]
+            for key, label in (("emerging_player", "Emerging Player"), ("most_valuable_player", "Most Valuable Player")):
+                award_row = metadata.get(key)
+                if award_row:
+                    person = next((entry["name"] for entry in players
+                                   if entry["player_id"] == award_row["player_id"]), None)
+                    if person:
+                        headline += f" {person} won the {label} award."
+                        additional_sources.append({key: award_row[key] for key in ("source", "source_url", "retrieved_at")})
             table = " ".join(f"{r['team']}: {r['played']} played, {r['won']} won, {r['lost']} lost, "
                              f"{r['no_result']} no result, {r['points']} points, NRR {show(r['net_run_rate'])}."
                              for r in standings)
             add(f"season-{season}", f"IPL {season} season and standings", headline + " League table. " + table,
-                "season", season, stamp)
+                "season", season, stamp, additional_sources=additional_sources)
             for row in standings:
                 team = row["team"]
                 squad = db.execute("""SELECT p.name, count(DISTINCT s.match_id) games
@@ -77,6 +88,15 @@ def build_documents(path: Path, years: tuple[int, ...]) -> list[dict[str, Any]]:
                 record = f"{names.get(team, team)} ({team}) played {row['played']} league matches in {season}, " \
                          f"won {row['won']} and lost {row['lost']}, with {row['no_result']} no results. " \
                          f"They earned {row['points']} points and recorded NRR {show(row['net_run_rate'])}. "
+                team_splits = db.execute("""SELECT AVG(CASE WHEN i.number=1 THEN scores.runs END) first_avg,
+                      AVG(CASE WHEN i.number=2 THEN scores.runs END) second_avg
+                      FROM innings i JOIN (
+                        SELECT match_id,innings,sum(total) runs FROM deliveries GROUP BY match_id,innings
+                      ) scores ON scores.match_id=i.match_id AND scores.innings=i.number
+                      WHERE i.season=? AND i.team=? AND i.super_over=0""", (season, team)).fetchone()
+                if team_splits["first_avg"] is not None and team_splits["second_avg"] is not None:
+                    record += (f"Average delivery runs batting first {team_splits['first_avg']:.1f}; "
+                               f"batting second {team_splits['second_avg']:.1f}. ")
                 record += "Recorded match squads: " + ", ".join(item["name"] for item in squad) + "."
                 add(f"team-{season}-{team}", f"{names.get(team, team)} in IPL {season}",
                     record, "team-season", season, stamp, team=team)
@@ -86,10 +106,10 @@ def build_documents(path: Path, years: tuple[int, ...]) -> list[dict[str, Any]]:
             for row in records:
                 evidence = db.execute("""SELECT discipline,phase,rate,balls FROM phase_stats
                     WHERE player_id=? AND season=? AND split='all' AND meets_minimum=1
-                    AND phase='death' ORDER BY discipline""", (pid, row["season"])).fetchall()
+                    ORDER BY phase,discipline""", (pid, row["season"])).fetchall()
                 sample = " ".join(
-                    f"Death {'economy' if phase['discipline']=='bowling' else 'strike rate'} "
-                    f"{show(phase['rate'])} over {phase['balls']} balls." for phase in evidence
+                    f"{phase['phase'].title()} {'economy' if phase['discipline']=='bowling' else 'strike rate'} "
+                    f"{show(phase['rate'])} ({phase['balls']} balls)." for phase in evidence
                 )
                 lines.append(f"In {row['season']}, {name} played {row['matches']} matches, scored {row['runs']} "
                              f"runs at strike rate {show(row['batting_strike_rate'])}, and took {row['wickets']} "
@@ -100,7 +120,8 @@ def build_documents(path: Path, years: tuple[int, ...]) -> list[dict[str, Any]]:
         for venue, records in sorted(venues.items()):
             lines = [f"In IPL {r['season']}, average first innings score {show(r['first_innings_avg'])}, "
                      f"second innings score {show(r['second_innings_avg'])}, chasing wins "
-                     f"{show(r['chasing_win_pct'])} percent, boundary rate {show(r['boundary_pct'])} percent."
+                     f"{show(r['chasing_win_pct'])} percent, boundary rate {show(r['boundary_pct'])} percent. "
+                     f"Pace economy {show(r['pace_economy'])}; spin economy {show(r['spin_economy'])}."
                      for r in records]
             add(f"venue-{venue_id(venue)}", f"{venue} across IPL seasons", " ".join(lines),
                 "venue", None, max(r["retrieved_at"] for r in records), venue=venue,

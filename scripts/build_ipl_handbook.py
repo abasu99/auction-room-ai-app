@@ -46,7 +46,7 @@ def build(expanded: bool = False) -> None:
     for row in records:
         height = sum(Paragraph(escape(row[key]), style).wrap(WIDTH - 96, HEIGHT)[1]
                      for key, style in (("title", TITLE), ("text", BODY))) + 116
-        if not pages or len(pages[-1]) >= 2 or total + height > HEIGHT - 100:
+        if not pages or len(pages[-1]) >= 2 or total + height > HEIGHT - 180:
             pages.append([])
             total = 0
         pages[-1].append(row)
@@ -135,6 +135,13 @@ def build(expanded: bool = False) -> None:
             document.setFont("Helvetica-Bold", 10)
             document.drawString(48, row - 18, "View source")
             document.linkURL(item["source_url"], (48, row - 23, 159, row - 6), relative=0, thickness=0)
+            for index, ref in enumerate(item.get("related", [])):
+                if ref in locations:
+                    link_x = 172 + index * 104
+                    label = "Season chapter" if ref.startswith("season-") else "Player chapter"
+                    document.drawString(link_x, row - 18, label)
+                    document.linkRect("", f"topic-page-{locations[ref]}", (link_x, row - 23, link_x + 95, row - 6),
+                                      relative=0, thickness=0)
             top = row - 71
         document.showPage()
     document.save()

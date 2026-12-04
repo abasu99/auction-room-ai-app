@@ -24,3 +24,21 @@ Final verification includes a server restart during approval, a replay with chan
 - Six pytest tests, Ruff, mypy, TypeScript and the Vite production build passed.
 - Sixteen brief evaluations passed. The 24 labelled retrieval queries scored
   1.000 hit@5 and 1.000 MRR@5.
+
+## Five-season handbook expansion
+
+The [implementation brief](ipl-handbook.pdf) records the starting handbook
+format and the planned work. The published corpus is in `data/knowledge/`.
+
+| Phase | Verified outcome |
+| --- | --- |
+| 1. Import | Idempotent Cricsheet ingestion separates historical storage from the existing auction database. |
+| 2. Compute | Five seasons of metrics reconcile. Official match reports supply the three 2024 no-ball washouts. |
+| 3. Publish | Season, team, player and venue chapters expand the PDF and retain the 2026/27 auction sections. |
+| 4. Retrieve | Metadata scopes and optional recency are available in the hybrid index. |
+| 5. Scout | Historical briefs cite season-level metrics and use verified past sale prices where available. |
+| 6. Serve | Historical APIs and the handbook explorer work in offline Compose. |
+| 7. Verify | Unit, API, retrieval and historical brief evaluations pass. |
+| 8. Document | The README and coverage inventory describe data lineage, gaps and rebuild commands. |
+
+[Data coverage](DATA_GAPS.md) · [Historical evaluation](../eval/HISTORY_REPORT.md)

@@ -55,6 +55,10 @@ type Bid = {
   base_price_cr: number;
   ceiling_cr: number;
   reason: string;
+  historical_price?: {
+    sale: { season: number; price_cr: number; source_url: string };
+    performance_since: { season: number; runs: number; wickets: number }[];
+  } | null;
 };
 type Draft = { player_id: string; subject: string; body: string };
 type Team = {
@@ -277,7 +281,7 @@ function HandbookTable({rows, columns}: {rows: HandbookRow[]; columns: string[]}
   return <div className="overflow-x-auto"><table className="w-full text-left">
     <thead><tr>{columns.map(column => <th className="p-2" key={column}>{column.replaceAll("_", " ")}</th>)}</tr></thead>
     <tbody>{rows.map((row, index) => <tr key={index}>{columns.map(column =>
-      <td className="p-2" key={column}>{row[column] == null ? "Unavailable" : String(row[column])}</td>
+      <td className="p-2" key={column}>{row[column] == null ? "Unavailable" : column === "overseas" ? (row[column] ? "Yes" : "No") : String(row[column])}</td>
     )}</tr>)}</tbody>
   </table></div>;
 }
@@ -370,7 +374,7 @@ function HandbookExplorer() {
     </article>)}
     <h2>Standings</h2>
     <HandbookTable rows={standings} columns={["team", "played", "won", "lost", "no_result", "points", "net_run_rate"]} />
-    {!!squad.length && <><h2>Match squads</h2><HandbookTable rows={squad} columns={["name", "appearances", "role", "country"]} /></>}
+    {!!squad.length && <><h2>Match squads</h2><HandbookTable rows={squad} columns={["name", "appearances", "role", "country", "overseas"]} /></>}
     {!!performance.length && <><h2>Player history</h2>
       <ResponsiveContainer width="100%" height={230}>
         <BarChart data={performance}><CartesianGrid /><XAxis dataKey="season" /><YAxis /><Tooltip />
@@ -397,7 +401,7 @@ function PlayerCard({
 }) {
   const historical = player.stats.some(row => typeof row.season === "number");
   const metric = historical ? "rate" : bowling ? "economy" : "strike_rate";
-  const stats = historical ? player.stats : ["powerplay", "middle", "death"].flatMap((phase) =>
+  const stats = historical ? player.stats.filter(row => row.split !== "context") : ["powerplay", "middle", "death"].flatMap((phase) =>
     player.stats.filter(
       (row) =>
         row.phase === phase &&
@@ -551,6 +555,11 @@ function ApprovalPanel({
           <label className="edit-row" key={bid.player_id}>
             <span>
               {bid.rank}. {bid.name}
+              {bid.historical_price && <small className="block">
+                {bid.historical_price.sale.season} sale {money(bid.historical_price.sale.price_cr)}
+                {bid.historical_price.performance_since.map(row =>
+                  <span className="block" key={row.season}>{row.season}: {row.runs} runs, {row.wickets} wickets</span>)}
+              </small>}
             </span>
             {editing ? (
               <input

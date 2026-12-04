@@ -174,7 +174,10 @@ def create_app(data_dir: Path | None = None, *, require_live: bool = True,
             db.execute("CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, team TEXT, "
                        "brief TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
         if data_dir is None:
-            source = dataset / "ipl_json.zip" if dataset else BUNDLED_ARCHIVE
+            archive_override = os.getenv("HANDBOOK_ARCHIVE")
+            source = Path(archive_override) if archive_override else (
+                dataset / "ipl_json.zip" if dataset else BUNDLED_ARCHIVE
+            )
             await asyncio.to_thread(build_history, historical.path, source)
         database_url = os.getenv("DATABASE_URL", "")
         chat_index = knowledge_index()
@@ -374,7 +377,7 @@ def create_app(data_dir: Path | None = None, *, require_live: bool = True,
         rows = historical.rows("SELECT * FROM standings WHERE team=? AND season=?", team, year)
         if not rows:
             raise HTTPException(404, "Team season unavailable")
-        squad = historical.rows("""SELECT p.*,count(DISTINCT s.match_id) appearances
+        squad = historical.rows("""SELECT p.*,count(DISTINCT s.match_id) appearances,max(s.overseas) overseas
             FROM squads s JOIN players p ON p.id=s.player_id AND p.season=s.season
             WHERE s.team=? AND s.season=? GROUP BY p.id ORDER BY appearances DESC,p.name""", team, year)
         return {"standings": rows[0], "squad": squad,

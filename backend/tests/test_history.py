@@ -75,7 +75,7 @@ def test_history_api_and_citation_filters(tmp_path: Path, monkeypatch) -> None:
         assert client.get("/seasons/2022").status_code == 404
         assert client.get("/matches/1426312/deliveries").json()[0]["ball"] == 1
         result = client.get("/handbook/search", params={
-            "q": "points standings", "season": 2024, "doc_type": "season", "recent": "true",
+            "q": "standings", "season": 2024, "doc_type": "season", "recent": "true",
         })
         assert result.status_code == 200
         assert result.json()

@@ -64,8 +64,11 @@ class EvidenceIndex:
                     **doc, "id": f"{doc['id']}:{start // chunk_words}",
                     "text": " ".join(words[start:start + chunk_words]),
                 })
-        self.counts = [Counter(tokens(chunk["text"])) for chunk in self.chunks]
-        self.vectors = [embedding(tokens(chunk["text"])) for chunk in self.chunks]
+        terms = [tokens(f"{chunk.get('title', '')} {chunk['text']}"
+                        if chunk.get("derived_from_stats") else chunk["text"])
+                 for chunk in self.chunks]
+        self.counts = [Counter(words) for words in terms]
+        self.vectors = [embedding(words) for words in terms]
         self.frequency = Counter(word for item in self.counts for word in item)
         self.length = sum(map(lambda item: sum(item.values()), self.counts)) / max(1, len(self.chunks))
 

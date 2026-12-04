@@ -36,8 +36,9 @@ def discovery_agent(profile: PlayerProfile, stats: StatsTool) -> list[Player]:
 
 def analyst_agent(profile: PlayerProfile, players: list[Player],
                   stats: StatsTool, evidence: EvidenceIndex | None = None,
-                  history: History | None = None) -> list[dict[str, Any]]:
+                  history: History | None = None, brief: str = "") -> list[dict[str, Any]]:
     ranked: list[dict[str, Any]] = []
+    venue, opponent = history.brief_context(brief) if history and profile.history_seasons and brief else (None, None)
     for player in players:
         discipline = "bowling" if profile.role == "bowler" or profile.bowling_style else "batting"
         historical = history.get_player_history(player.player_id) if history else {}
@@ -53,18 +54,29 @@ def analyst_agent(profile: PlayerProfile, players: list[Player],
                        and item["split"] == "all" and item["meets_minimum"] and item["rate"] is not None]
             if len(samples) < 2:
                 continue
+            scoped = [row for row in history.contextual_phases(
+                player.player_id, discipline, profile.phase or "death", venue, opponent,
+            ) if row["season"] in years] if history and (venue or opponent) else []
+            if (venue or opponent) and not scoped:
+                continue
             rates = [float(item["rate"]) for item in samples]
             quality = 12 - mean(rates) if discipline == "bowling" else (mean(rates) - 100) / 10
             score = (quality - pstdev(rates) / (1 if discipline == "bowling" else 10)) * mean(
                 item["confidence"] for item in samples
             ) * len(samples) / len(years)
+            if scoped:
+                context_rate = mean(row["rate"] for row in scoped)
+                score += (mean(rates) - context_rate if discipline == "bowling"
+                          else (context_rate - mean(rates)) / 10) * mean(row["confidence"] for row in scoped)
             unit = "economy (runs per over)" if discipline == "bowling" else "strike rate"
-            ranked.append({**player.model_dump(), "score": round(score, 4), "stats": samples,
+            ranked.append({**player.model_dump(), "score": round(score, 4), "stats": [*samples, *scoped],
                            "evidence": [], "historical_price": prior_price,
                            "evidence_note": "Season statistics",
                            "claims": [{"text": f"{item['season']} {profile.phase} {unit}: "
-                                               f"{item['rate']} across {item['balls']} balls",
-                                       "citation": item["id"]} for item in samples]})
+                                               f"{item['rate']} across {item['balls']} balls"
+                                               + (" at " + venue if item.get("venue") and venue else "")
+                                               + (" against " + opponent if item.get("opponent") and opponent else ""),
+                                       "citation": item["id"]} for item in [*samples, *scoped]]})
             continue
         rows = stats.stats(player.player_id)
         row = next((item for item in rows if item["phase"] == profile.phase

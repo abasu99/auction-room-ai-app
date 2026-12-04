@@ -34,7 +34,7 @@ BRIEFS = tuple(
     for role, phase in (("seamer", "death"), ("bowler", "powerplay"), ("spinner", "middle"),
                         ("batter", "powerplay"), ("batter", "middle"))
     for years in ("three", "five")
-)
+) + ("Find a consistent Indian seamer for the death against Mumbai Indians across the last three seasons under Rs 4 Cr.",)
 
 
 def measure(documents: list[dict], cases: tuple, *, legacy: bool = False) -> tuple[float, float]:
@@ -45,7 +45,7 @@ def measure(documents: list[dict], cases: tuple, *, legacy: bool = False) -> tup
             if legacy:
                 return chunk["id"].split(":")[0] == expected
             if expected is None:
-                return chunk["doc_type"] == "venue" and chunk["venue"] == "Wankhede Stadium"
+                return chunk["doc_type"] == "venue" and chunk["venue"].split(",", 1)[0] == "Wankhede Stadium"
             return chunk["document_id"] == expected
 
         found = retrieve_question(index, query, limit=5)
@@ -73,10 +73,14 @@ def run() -> None:
         for text in BRIEFS:
             profile, _, _ = brief_agent(text, LLM())
             assert not profile.clarification and profile.history_seasons
-            shortlist = analyst_agent(profile, discovery_agent(profile, stats), stats, history=history)
+            shortlist = analyst_agent(profile, discovery_agent(profile, stats), stats, history=history, brief=text)
             assert shortlist, text
             for player in shortlist:
                 phases = {row["id"]: row for row in history.get_player_history(player["player_id"])["phases"]}
+                if "against Mumbai Indians" in text:
+                    context = history.contextual_phases(player["player_id"], "bowling", "death", None, "MI")
+                    assert any(row["split"] == "context" for row in player["stats"])
+                    phases.update((row["id"], row) for row in context)
                 assert len(player["claims"]) >= 2
                 for claim in player["claims"]:
                     record = phases[claim["citation"]]

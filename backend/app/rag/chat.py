@@ -82,9 +82,21 @@ def retrieve_question(index: EvidenceIndex, question: str, limit: int = 5) -> li
         return []
     normalized = " ".join(expanded)
     years = {int(word) for word in words if re.fullmatch(r"20[0-9]{2}", word)}
-    table_intent = {"standings", "table", "nrr"} & set(words)
-    if table_intent and len(years) == 1 and not {"squad", "squads"}.intersection(words):
-        seasonal = index.retrieve(normalized, doc_type="season", season=next(iter(years)), limit=limit)
+    folded_question = question.casefold()
+    named_venues = {chunk["venue"] for chunk in index.chunks if chunk.get("venue")}
+    venue = next((name for name in sorted(named_venues, key=lambda item: (-len(item), item))
+                  if name.split(",", 1)[0].casefold() in folded_question), None)
+    selected_year = next(iter(years)) if len(years) == 1 else None
+    if venue and {"venue", "stadium", "ground", "innings", "chasing"}.intersection(words):
+        passages = index.retrieve(normalized, doc_type="venue", venue=venue, season=selected_year, limit=limit)
+        if passages:
+            return passages
+
+    table_intent = {"standings", "table", "nrr"}.intersection(words) or any(
+        term in folded_question for term in ("orange cap", "purple cap", "run scorer", "wicket taker", "emerging player")
+    )
+    if table_intent and selected_year and not {"squad", "squads"}.intersection(words):
+        seasonal = index.retrieve(normalized, doc_type="season", season=selected_year, limit=limit)
         if seasonal:
             return seasonal
     return index.retrieve(normalized, limit=limit)

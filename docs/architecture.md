@@ -32,3 +32,35 @@ server accepted the message.
 Runtime uses a verified auction input directory. Supplemental search is
 optional and web results never supply player eligibility, prices or contact
 addresses. The user explicitly provides the recipient during review.
+
+## Historical IPL dataset
+
+```mermaid
+flowchart LR
+    Cricsheet["Cricsheet IPL JSON"] --> Import["Idempotent match ingestion"]
+    IPL["Attributed IPL CSV supplements"] --> Import
+    Import --> History["SQLite handbook.sqlite"]
+    History --> Compute["Season, phase, venue, matchups and standings"]
+    Compute --> History
+    History --> Verify["Per-season reconciliation"]
+    History --> Docs["JSONL chapters and handbook PDF"]
+    Docs --> Retrieval["PDF chunks, metadata, BM25 and Qdrant"]
+    History --> API["Season, team, player and venue APIs"]
+    Retrieval --> API
+    History --> Agents["Historical scouting and price context"]
+    API --> Explorer["React handbook and IPL Q&A"]
+```
+
+Match ingestion uses a source revision hash and transactions by match. The
+player registry provides IDs, and aliases preserve display names. Regulation
+and Super Over deliveries share the raw store. Regulation aggregations use
+a separate view of the records. Supplemental figures carry their own source
+URL and retrieval date.
+
+`/handbook/search` accepts season, team, player ID, document type and recency
+filters. The API serves source page links from the published handbook. Historic
+scouting claims cite season and phase row IDs. The shortlist exposes those
+rows, their rates and their sample sizes. LangGraph continues to own run
+state and approval persistence. Read endpoints on the historical database
+follow the live application's RBAC. Offline Compose supplies the same historical
+data and a local demo session.
